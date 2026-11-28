@@ -44,7 +44,7 @@ async function readBody(req) {
   const chunks = [];
   for await (const chunk of req) {
     length += chunk.length;
-    if (length > 16384) throw new Error('Petición demasiado larga.');
+    if (length > 65536) throw new Error('La petición supera el límite de 64 KiB.');
     chunks.push(chunk);
   }
   return JSON.parse(Buffer.concat(chunks));
@@ -193,7 +193,7 @@ export const server = createServer({maxHeaderSize:128*1024}, async (req,res) => 
           }
           completed++;
         } catch (error) {
-          throw new Error(`Verificados ${completed}/${plan.steps.length} pasos. Revisa el estado de OBS antes de reintentar. ${error.message}`);
+          throw new Error(`Verificados ${completed}/${plan.steps.length} pasos. Paso ${completed+1}: ${step.kind} · ${step.source || step.scene}. Revisa el estado de OBS antes de reintentar. ${error.message}`);
         }
       }
       json(res,200,{message:`${completed} pasos verificados en OBS.`,state:await inventory(obs)});

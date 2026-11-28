@@ -39,7 +39,8 @@ export async function connect(password) {
           else if (!response.requestStatus.result) reject(new Error(requestType + ': ' + (response.requestStatus.comment || response.requestStatus.code)));
           else resolve(response.responseData ?? {});
         };
-        const timeout = setTimeout(() => finish(null, new Error('OBS no respondió a ' + requestType)), 5000);
+        const waitMs = /^(Create|Set|Press)|Screenshot$/.test(requestType) ? 15000 : 5000;
+        const timeout = setTimeout(() => finish(null, new Error('OBS no respondió a '+requestType+' en '+waitMs/1000+' s. Si era un cambio, comprueba si OBS llegó a aplicarlo.')),waitMs);
         pending.set(requestId, finish);
         try { socket.send(JSON.stringify({op: 6, d: {requestType, requestId, requestData}})); }
         catch (error) { finish(null, error); }

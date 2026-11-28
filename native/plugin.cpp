@@ -269,7 +269,8 @@ private:
 		req.setRawHeader("Origin", origin.toUtf8());
 		req.setRawHeader("Content-Type", contentType);
 		req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
-		req.setTransferTimeout(45000);
+		// Planning may run twice if the selected model rejects the preview image.
+		req.setTransferTimeout(route == "/plan" || route == "/apply" ? 420000 : 45000);
 		auto *reply = network.post(req, body);
 		connect(reply, &QNetworkReply::finished, this, [reply, callback = std::move(callback)] {
 			const auto data = QJsonDocument::fromJson(reply->readAll()).object();

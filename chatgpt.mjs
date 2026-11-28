@@ -93,7 +93,10 @@ export async function begin() {
 }
 
 async function request(url, options = {}) {
-  const response = await fetch(url,{...options,signal:AbortSignal.timeout(30000),redirect:'error'});
+  const signal = options.signal ?? AbortSignal.timeout(30000);
+  let response;
+  try { response = await fetch(url,{...options,signal,redirect:'error'}); }
+  catch (error) { if (signal.aborted) throw signal.reason; throw error; }
   if (!response.ok) throw new Error('ChatGPT devolvió HTTP '+response.status+'. Comprueba la sesión y la disponibilidad del modelo o nivel de razonamiento.');
   return response;
 }
@@ -199,7 +202,14 @@ export async function command(text) {
 
 export async function inference(input, instructions, format) {
   if (!model) await command('/model');
-  const response = await request(resource+'/responses',{method:'POST',
+  const deadline = new AbortController();
+  const timer = setTimeout(() => deadline.abort(new Error('ChatGPT agotó los 3 minutos de generación. No se generó un plan completo.')),180000);
+  try { return await streamInference(input,instructions,format,deadline.signal); }
+  finally { clearTimeout(timer); }
+}
+
+async function streamInference(input,instructions,format,signal) {
+  const response = await request(resource+'/responses',{method:'POST',signal,
     headers:{Authorization:'Bearer '+await access(),'Content-Type':'application/json'},
     body:JSON.stringify({model,store:false,stream:true,input,instructions,text:{format},
       ...(reasoning === 'default' ? {} : {reasoning:{effort:reasoning}})})});
@@ -220,6 +230,7 @@ export async function inference(input, instructions, format) {
         if (['error','response.failed','response.incomplete'].includes(event.type)) throw new Error('ChatGPT no completó la respuesta.');
       }
     }
-  } finally { await reader.cancel(); }
+  } catch (error) { if (signal.aborted) throw signal.reason; throw error; }
+  finally { await reader.cancel().catch(()=>{}); }
   throw new Error('La conexión se cerró antes de recibir la respuesta.');
 }
