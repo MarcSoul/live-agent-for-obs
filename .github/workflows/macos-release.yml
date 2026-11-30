@@ -84,7 +84,7 @@ jobs:
           cp actions.mjs chatgpt.mjs graphics.mjs obs.mjs server.mjs "$payload/"
           cp -R public "$payload/"
           for binary in live-agent node live-agent-keychain; do
-            lipo -verify_arch arm64 x86_64 "$bin/$binary"
+            lipo "$bin/$binary" -verify_arch arm64 x86_64
           done
           codesign --force --sign - "$bin/node"
           codesign --force --sign - "$bin/live-agent-keychain"
