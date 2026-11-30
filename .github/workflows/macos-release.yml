@@ -21,7 +21,7 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 35
     env:
-      VERSION: 0.7.5
+      VERSION: 0.7.6
       NODE_VERSION: 24.22.3
     steps:
       - uses: actions/checkout@v4

@@ -1,9 +1,10 @@
-import {deflateRawSync,inflateRawSync} from 'node:zlib';
+import {inflateRawSync} from 'node:zlib';
 import {Script} from 'node:vm';
-import {createHash} from 'node:crypto';
+import {createHash,randomUUID} from 'node:crypto';
+import {mkdirSync,readFileSync,renameSync,rmSync,writeFileSync} from 'node:fs';
 import {mkdir,readFile,writeFile} from 'node:fs/promises';
 import {homedir} from 'node:os';
-import {join} from 'node:path';
+import {dirname,join} from 'node:path';
 
 const origin = 'http://127.0.0.1:47831';
 const styles = ['black-note', 'editorial', 'minimal'];
@@ -12,6 +13,8 @@ const mime = {png:'image/png',jpg:'image/jpeg',webp:'image/webp'};
 const assetDirectory = process.platform === 'darwin'
   ? join(homedir(),'Library','Application Support','Live Agent','graphic-assets')
   : join(process.env.LOCALAPPDATA || homedir(),'LiveAgent','graphic-assets');
+
+const designDirectory = join(dirname(assetDirectory),'graphic-designs');
 
 export async function storePoster(req) {
   const chunks = [];
@@ -91,11 +94,23 @@ export function graphicSpec(raw) {
     side:input.side === 'right' ? 'right' : 'left'};
 }
 
-const encode = data => data.type === 'generated'
-  ? 'z.'+deflateRawSync(JSON.stringify(data)).toString('base64url')
-  : Buffer.from(JSON.stringify(data)).toString('base64url');
+function storeDesign(spec) {
+  const design = JSON.stringify(spec);
+  const id = createHash('sha256').update(design).digest('hex');
+  const path = join(designDirectory,id+'.json');
+  const temporary = path+'.'+randomUUID();
+  mkdirSync(designDirectory,{recursive:true});
+  try {
+    writeFileSync(temporary,design,{flag:'wx',mode:0o600});
+    renameSync(temporary,path);
+  } finally { rmSync(temporary,{force:true}); }
+  return 'id.'+id;
+}
+
 const decode = data => {
   if (typeof data !== 'string' || data.length > 40000) throw new Error('Recurso inválido.');
+  if (/^id\.[a-f0-9]{64}$/.test(data))
+    return graphicSpec(JSON.parse(readFileSync(join(designDirectory,data.slice(3)+'.json'),'utf8')));
   const bytes = data.startsWith('z.')
     ? inflateRawSync(Buffer.from(data.slice(2),'base64url'),{maxOutputLength:160000})
     : Buffer.from(data,'base64url');
@@ -105,13 +120,18 @@ export function readGraphic(value) {
   try {
     const url = new URL(value);
     if (url.origin !== origin || url.pathname !== '/graphic') return null;
-    return {spec:decode(url.searchParams.get('g')), previous:url.searchParams.has('p') ? decode(url.searchParams.get('p')) : null};
+    const spec = decode(url.searchParams.get('g'));
+    let previous = null;
+    if (url.searchParams.has('p')) {
+      try { previous = decode(url.searchParams.get('p')); } catch {}
+    }
+    return {spec,previous};
   } catch { return null; }
 }
 
 export function graphicUrl(spec, previous) {
   const url = new URL('/graphic', origin);
-  url.searchParams.set('g',encode(spec));
-  if (previous) url.searchParams.set('p',encode(previous));
+  url.searchParams.set('g',storeDesign(spec));
+  if (previous) url.searchParams.set('p',storeDesign(previous));
   return url.href;
 }

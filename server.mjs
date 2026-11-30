@@ -74,7 +74,7 @@ export const server = createServer({maxHeaderSize:128*1024}, async (req,res) => 
     return res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store',
       'Content-Security-Policy':"sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; base-uri 'none'; form-action 'none'; frame-src 'none'; worker-src 'none'; connect-src 'none'",
       'Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff'})
-      .end('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><body style="margin:0;overflow:hidden;background:transparent"><main id="resource"></main><script type="application/json" id="design">'+safe+'</script><script>const design=JSON.parse(document.getElementById("design").textContent);const style=document.createElement("style");style.textContent=design.css;document.head.append(style);document.getElementById("resource").innerHTML=design.html;const program=document.createElement("script");program.textContent=design.js;document.body.append(program);</script>');
+      .end('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><body style="margin:0;overflow:hidden;background:transparent"><main id="resource"></main><script type="application/json" id="design">'+safe+'</script><script>(()=>{const design=JSON.parse(document.getElementById("design").textContent);const style=document.createElement("style");style.textContent=design.css;document.head.append(style);document.getElementById("resource").innerHTML=design.html;const program=document.createElement("script");program.textContent=design.js;document.body.append(program);})();</script>');
   }
   if (req.method === 'GET' && req.url.startsWith('/graphic?')) {
     const data = readGraphic(origin+req.url);
@@ -82,9 +82,9 @@ export const server = createServer({maxHeaderSize:128*1024}, async (req,res) => 
     if (data.spec.type === 'generated') {
       const runtime = new URLSearchParams({g:new URL(origin+req.url).searchParams.get('g')});
       return res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store',
-        'Content-Security-Policy':"default-src 'none'; frame-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'",
+        'Content-Security-Policy':"default-src 'none'; frame-src http://127.0.0.1:47831; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'",
         'Referrer-Policy':'no-referrer'})
-        .end('<!doctype html><meta charset="utf-8"><style>html,body,iframe{margin:0;width:100%;height:100%;border:0;background:transparent;display:block}</style><iframe title="Grafismo" sandbox="allow-scripts" referrerpolicy="no-referrer" src="/graphic-runtime?'+runtime+'"></iframe>');
+        .end('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>html,body,iframe{margin:0;width:100%;height:100%;border:0;background:transparent;display:block}</style><iframe title="Grafismo" sandbox="allow-scripts" referrerpolicy="no-referrer" src="/graphic-runtime?'+runtime+'"></iframe>');
     }
     const safe = JSON.stringify(data).replaceAll('<','\\u003c');
     return res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store',

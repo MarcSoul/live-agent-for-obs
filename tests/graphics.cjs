@@ -1,7 +1,9 @@
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
-const {chromium} = require('playwright');
+const {chromium,webkit} = require('playwright');
+const {randomBytes} = require('node:crypto');
+const {deflateRawSync} = require('node:zlib');
 (async () => {
 const load = name => import(pathToFileURL(path.resolve(name)));
 const {compile,review} = await load('actions.mjs');
@@ -20,11 +22,13 @@ assert.throws(()=>compile(create,{...state,program:'Ensayo'}));
 await new Promise(resolve=>server.listen(47831,'127.0.0.1',resolve));
 let browser;
 try {
-browser=await chromium.launch({channel:'msedge'});
+browser=process.env.LIVE_AGENT_TEST_WEBKIT ? await webkit.launch() : await chromium.launch(
+  process.env.LIVE_AGENT_TEST_CHROMIUM ? {executablePath:process.env.LIVE_AGENT_TEST_CHROMIUM} : {channel:'msedge'});
 const page=await browser.newPage();
-const generated={type:'generated',html:'<button id="counter">00</button>',css:'button{color:rgb(255, 212, 38)}',
-  js:'document.getElementById("counter").textContent="42";try{parent.document.body.dataset.compromised="1"}catch{document.body.dataset.isolated="1"}'};
+const generated={type:'generated',html:'<button id="counter">00</button><!--'+randomBytes(8000).toString('hex')+'-->',css:'button{color:rgb(255, 212, 38)}',
+  js:'const design="42",style=null,program=null;document.getElementById("counter").textContent=design;try{parent.document.body.dataset.compromised="1"}catch{document.body.dataset.isolated="1"}'};
 const [custom]=review([{...create,value:JSON.stringify(generated)}],state);
+assert.ok(custom.graphicPreview.length < 150);
 await page.goto(custom.graphicPreview);
 const runtime=page.frameLocator('iframe');
 await runtime.getByRole('button',{name:'42'}).waitFor({timeout:10000});
@@ -34,6 +38,13 @@ const dock=await browser.newPage();
 await dock.goto('http://127.0.0.1:47831/');
 await dock.locator('#graphicPreview').evaluate((iframe,url)=>{iframe.src=url;iframe.hidden=false},steps[0].graphicPreview);
 await dock.frameLocator('#graphicPreview').locator('h1').filter({hasText:spec.title}).waitFor({timeout:10000});
+
+const legacy = new URL('/graphic','http://127.0.0.1:47831');
+legacy.searchParams.set('g','z.'+deflateRawSync(JSON.stringify({...generated,html:'<button id="counter">00</button>'})).toString('base64url'));
+await page.goto(legacy.href);
+await page.frameLocator('iframe').getByRole('button',{name:'42'}).waitFor();
+await dock.locator('#graphicPreview').evaluate((iframe,url)=>{iframe.src=url},custom.graphicPreview);
+await dock.frameLocator('#graphicPreview').frameLocator('iframe').getByRole('button',{name:'42'}).waitFor();
 
 await page.route('https://example.com/cartel.jpg',route=>route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="800" height="1200"><rect width="800" height="1200" fill="black"/></svg>'}));
 for (const [width,height] of [[1920,1080],[1080,1920],[300,169],[260,462]]) {
