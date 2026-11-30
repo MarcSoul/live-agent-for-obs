@@ -9,7 +9,9 @@ const origin = 'http://127.0.0.1:47831';
 const styles = ['black-note', 'editorial', 'minimal'];
 const assetPath = /^\/graphic-assets\/([a-f0-9]{64})\.(png|jpg|webp)$/;
 const mime = {png:'image/png',jpg:'image/jpeg',webp:'image/webp'};
-const assetDirectory = join(process.env.LOCALAPPDATA || homedir(),'LiveAgent','graphic-assets');
+const assetDirectory = process.platform === 'darwin'
+  ? join(homedir(),'Library','Application Support','Live Agent','graphic-assets')
+  : join(process.env.LOCALAPPDATA || homedir(),'LiveAgent','graphic-assets');
 
 export async function storePoster(req) {
   const chunks = [];

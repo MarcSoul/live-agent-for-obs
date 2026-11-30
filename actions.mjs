@@ -42,12 +42,19 @@ export function compile(action,state) {
   }
   if (kind === 'image') {
     if (exists(source) || !state.inputKinds.includes('image_source')) fail('Elige un nombre nuevo y comprueba que OBS admite fuentes de imagen.');
-    if (typeof value !== 'string' || !/^[a-z]:[\\/].+\.(png|jpe?g|webp|bmp|gif)$/i.test(value))
-      fail('Indica la ruta local completa de la imagen en Windows.');
+    const absoluteImage = process.platform === 'darwin'
+      ? /^\/(?!\/).+\.(png|jpe?g|webp|bmp|gif)$/i
+      : /^[a-z]:[\\/].+\.(png|jpe?g|webp|bmp|gif)$/i;
+    if (typeof value !== 'string' || !absoluteImage.test(value))
+      fail('Indica la ruta local completa de la imagen.');
     return ['CreateInput',{...args,inputName:source,inputKind:'image_source',inputSettings:{file:value},sceneItemEnabled:true}];
   }
   if (kind === 'text' || kind === 'color') {
-    const inputKind = state.inputKinds.find(id => kind === 'text' ? /^text_gdiplus(?:_v\d+)?$/.test(id) : /^color_source(?:_v\d+)?$/.test(id));
+    const supported = kind === 'text' ? /^(text_gdiplus|text_ft2_source)(?:_v\d+)?$/ : /^color_source(?:_v\d+)?$/;
+    const matchesKind = id => supported.test(id) && (!input || id.replace(/_v\d+$/,'') === input.inputKindUnversioned);
+    const preferredText = process.platform === 'darwin' ? 'text_ft2_source' : 'text_gdiplus';
+    const inputKind = (kind === 'text' && state.inputKinds.find(id => id.startsWith(preferredText) && matchesKind(id))) ||
+      state.inputKinds.find(matchesKind);
     if (!inputKind) fail('Este tipo de fuente no está instalado en OBS.');
     if (typeof value !== 'string' || value.length > 4000) fail('Contenido de fuente inválido.');
     if (kind === 'color' && !/^#[a-f0-9]{6}([a-f0-9]{2})?$/i.test(value)) fail('Usa #RRGGBB o #RRGGBBAA para indicar la opacidad.');
@@ -57,7 +64,8 @@ export function compile(action,state) {
     if (matches.length !== 1 || input?.inputKindUnversioned !== inputKind.replace(/_v\d+$/,'') ||
         state.scenes.some(parent => parent.sceneName !== name && contains(parent.items,source)) ||
         scene.items.some(item => contains(item.children ?? [],source))) fail('La fuente ya existe y no se puede editar de forma aislada.');
-    return ['SetInputSettings',{inputName:source,inputSettings:kind === 'text' ? {...inputSettings,read_from_file:false} : inputSettings,overlay:true}];
+    if (kind === 'text') inputSettings[inputKind.startsWith('text_ft2_source') ? 'from_file' : 'read_from_file'] = false;
+    return ['SetInputSettings',{inputName:source,inputSettings,overlay:true}];
   }
   if (matches.length !== 1) fail('La fuente debe aparecer una sola vez en esa escena.');
   args.sceneItemId = matches[0].sceneItemId;
@@ -95,7 +103,7 @@ export function review(actions,state) {
 }
 
 export async function verifyChange(obs,request,args) {
-  const equal = (actual,expected) => Object.entries(expected).every(([key,value]) => typeof value === 'number' ? Math.abs((actual?.[key] ?? (key === 'webpage_control_level' ? 0 : NaN)) - value) < 0.001 : (actual?.[key] ?? (['read_from_file','is_local_file','shutdown','restart_when_active'].includes(key) ? false : undefined)) === value);
+  const equal = (actual,expected) => Object.entries(expected).every(([key,value]) => typeof value === 'number' ? Math.abs((actual?.[key] ?? (key === 'webpage_control_level' ? 0 : NaN)) - value) < 0.001 : (actual?.[key] ?? (['read_from_file','from_file','is_local_file','shutdown','restart_when_active'].includes(key) ? false : undefined)) === value);
   if (request === 'SetCurrentPreviewScene') { const result=await obs.request('GetCurrentPreviewScene'); return (result.currentPreviewSceneName ?? result.sceneName) === args.sceneName; }
   if (request === 'CreateScene') return (await obs.request('GetSceneList')).scenes.some(scene => scene.sceneName === args.sceneName);
   if (request === 'CreateSceneItem' || request === 'CreateInput') {

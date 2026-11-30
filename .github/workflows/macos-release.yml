@@ -5,6 +5,8 @@ on:
     paths:
       - .github/workflows/macos-release.yml
       - native/**
+      - "*.mjs"
+      - public/**
   workflow_dispatch:
 
 permissions:
