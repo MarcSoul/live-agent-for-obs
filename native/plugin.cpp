@@ -1,7 +1,12 @@
 #include <obs-module.h>
+#ifdef _WIN32
 #include <windows.h>
 #include <wincred.h>
 #pragma comment(lib, "Advapi32.lib")
+#elif defined(__APPLE__)
+#include <Security/Security.h>
+#include <dlfcn.h>
+#endif
 #include <obs-frontend-api.h>
 #include <QAction>
 #include <QByteArray>
@@ -41,6 +46,10 @@ MODULE_EXPORT const char *obs_module_name() { return "Live Agent"; }
 namespace {
 const QString origin = QStringLiteral("http://127.0.0.1:47831");
 constexpr auto dockId = "marcsoul-live-agent";
+#ifdef __APPLE__
+constexpr char wsService[] = "com.marcsoul.live-agent.obs-websocket";
+constexpr char wsAccount[] = "default";
+#endif
 
 class Panel final : public QWidget {
 public:
@@ -111,6 +120,22 @@ public:
 		connect(secret, &QLineEdit::textChanged, this, [this](const QString &text) { password = text; });
 		connect(secret, &QLineEdit::editingFinished, settings.data(), [this, account] {
 			const auto bytes = password.toUtf8();
+#ifdef __APPLE__
+			SecKeychainItemRef item = nullptr;
+			auto result = SecKeychainFindGenericPassword(nullptr, sizeof(wsService) - 1, wsService,
+				sizeof(wsAccount) - 1, wsAccount, nullptr, nullptr, &item);
+			if (result == errSecSuccess) {
+				result = bytes.isEmpty() ? SecKeychainItemDelete(item) :
+					SecKeychainItemModifyAttributesAndData(item, nullptr, bytes.size(), bytes.constData());
+				CFRelease(item);
+			} else if (result == errSecItemNotFound) {
+				result = bytes.isEmpty() ? errSecSuccess :
+					SecKeychainAddGenericPassword(nullptr, sizeof(wsService) - 1, wsService,
+						sizeof(wsAccount) - 1, wsAccount, bytes.size(), bytes.constData(), nullptr);
+			}
+			if (result != errSecSuccess)
+				account->setText(tr("El llavero de macOS no pudo actualizar la contraseña de OBS."));
+#else
 			if (bytes.isEmpty()) {
 				if (!CredDeleteW(L"MarcSoul.LiveAgent.OBSWebSocket", CRED_TYPE_GENERIC, 0) && GetLastError() != ERROR_NOT_FOUND)
 					account->setText(tr("Windows no pudo borrar la contraseña guardada."));
@@ -125,6 +150,7 @@ public:
 			credential.CredentialBlob = reinterpret_cast<LPBYTE>(const_cast<char *>(bytes.constData()));
 			if (!CredWriteW(&credential, 0))
 				account->setText(tr("Windows no pudo guardar la contraseña de OBS."));
+#endif
 		});
 		auto *login = new QPushButton(tr("Continuar con ChatGPT"), settings);
 		auto *logout = new QPushButton(tr("Desconectar"), settings);
@@ -233,11 +259,21 @@ private:
 	QPushButton *send;
 	QPushButton *attach;
 	QString password = [] {
+#ifdef __APPLE__
+		UInt32 size = 0;
+		void *data = nullptr;
+		if (SecKeychainFindGenericPassword(nullptr, sizeof(wsService) - 1, wsService,
+			sizeof(wsAccount) - 1, wsAccount, &size, &data, nullptr) != errSecSuccess)
+			return QString{};
+		const auto text = QString::fromUtf8(static_cast<const char *>(data), size);
+		SecKeychainItemFreeContent(nullptr, data);
+#else
 		PCREDENTIALW credential = nullptr;
 		if (!CredReadW(L"MarcSoul.LiveAgent.OBSWebSocket", CRED_TYPE_GENERIC, 0, &credential))
 			return QString{};
 		const auto text = QString::fromUtf8(reinterpret_cast<const char *>(credential->CredentialBlob), credential->CredentialBlobSize);
 		CredFree(credential);
+#endif
 		return text;
 	}();
 	QString poster;
@@ -247,19 +283,32 @@ private:
 	{
 		if (runtime.state() != QProcess::NotRunning)
 			return;
+#ifdef __APPLE__
+		Dl_info module{};
+		if (!dladdr(&dockId, &module)) {
+			status->setText(tr("No se pudo localizar el plugin Live Agent."));
+			return;
+		}
+		const auto bin = QFileInfo(QString::fromUtf8(module.dli_fname)).absolutePath();
+		const auto root = bin + "/../Resources/live-agent";
+		const auto exe = bin + "/node";
+#else
 		const QSettings installation(QStringLiteral("HKEY_LOCAL_MACHINE\\Software\\MarcSoul\\LiveAgent"), QSettings::NativeFormat);
 		const auto root = installation.value("InstallDir").toString();
 		const auto exe = root + "/runtime/node.exe";
+#endif
 		if (root.isEmpty() || !QFileInfo::exists(exe)) {
-			status->setText(tr("Reinstala Live Agent con su instalador de Windows."));
+			status->setText(tr("Reinstala Live Agent. No se encuentra el entorno de ejecución."));
 			return;
 		}
 		runtime.setWorkingDirectory(root);
 		runtime.setProgram(exe);
 		runtime.setArguments({root + "/server.mjs"});
+#ifdef _WIN32
 		runtime.setCreateProcessArgumentsModifier([](QProcess::CreateProcessArguments *args) {
 			args->flags |= 0x08000000; // CREATE_NO_WINDOW
 		});
+#endif
 		runtime.start();
 	}
 

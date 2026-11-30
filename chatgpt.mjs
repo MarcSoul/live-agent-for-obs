@@ -1,7 +1,8 @@
 import { createHash, randomBytes, randomUUID, createPublicKey, verify } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { mkdir, readFile, writeFile, rename, rm } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, dirname } from 'node:path';
+import { homedir } from 'node:os';
 
 const issuer = 'https://auth.openai.com';
 const resource = 'https://api.openai.com/v1';
@@ -13,7 +14,8 @@ let attempt, session, refreshing, loginError, model;
 let reasoning = 'default';
 const levels = ['default','none','minimal','low','medium','high','xhigh'];
 
-const sessionDir = process.platform === 'win32' && process.env.LOCALAPPDATA ? join(process.env.LOCALAPPDATA,'LiveAgent') : null;
+const macOS = process.platform === 'darwin';
+const sessionDir = macOS ? join(homedir(), 'Library', 'Application Support', 'Live Agent') : process.platform === 'win32' && process.env.LOCALAPPDATA ? join(process.env.LOCALAPPDATA,'LiveAgent') : null;
 const sessionPath = sessionDir && join(sessionDir,'session.dpapi');
 
 function dpapi(value, decrypt = false) {
@@ -31,11 +33,32 @@ function dpapi(value, decrypt = false) {
   });
 }
 
+function keychain(operation, value) {
+  return new Promise((resolve,reject)=>{
+    const helper = join(dirname(process.execPath), 'live-agent-keychain');
+    const child = spawn(helper,[operation],{stdio:[value ? 'pipe' : 'ignore','pipe','ignore']});
+    let output='';
+    child.stdout.setEncoding('utf8');
+    child.stdout.on('data',chunk=>output+=chunk);
+    child.once('error',reject);
+    child.once('close',code=>{
+      if (code === 0) resolve(output);
+      else if (code === 2 && operation === 'read') resolve('');
+      else reject(new Error('El llavero de macOS no está disponible.'));
+    });
+    if (value) {
+      child.stdin.on('error',reject);
+      child.stdin.end(value);
+    }
+  });
+}
+
 let writes=Promise.resolve();
 function persist(active) {
   if (!sessionPath) return Promise.resolve();
   const value=active && Buffer.from(JSON.stringify(active)).toString('base64');
   const task=writes.then(async()=>{
+    if (macOS) return keychain(value ? 'write' : 'delete',value);
     if (!value) return rm(sessionPath,{force:true});
     const encrypted=await dpapi(value);
     await mkdir(sessionDir,{recursive:true});
@@ -49,7 +72,8 @@ function persist(active) {
 
 if (sessionPath) {
   try {
-    const saved=JSON.parse(Buffer.from(await dpapi(await readFile(sessionPath,'utf8'),true),'base64').toString('utf8'));
+    const encoded = macOS ? await keychain('read') : await dpapi(await readFile(sessionPath,'utf8'),true);
+    const saved = encoded && JSON.parse(Buffer.from(encoded,'base64').toString('utf8'));
     if (saved?.token?.refresh_token && saved.client) session=saved;
   } catch (error) {
     if (error.code !== 'ENOENT') loginError='No se pudo recuperar la sesión guardada. Conecta ChatGPT de nuevo.';
@@ -57,8 +81,8 @@ if (sessionPath) {
 }
 
 async function hostId() {
-  if (!process.env.LOCALAPPDATA) throw new Error('El inicio de sesión está preparado para Windows.');
-  const folder = join(process.env.LOCALAPPDATA, 'LiveAgent');
+  if (!sessionDir) throw new Error('No se encuentra la carpeta de configuración de Live Agent.');
+  const folder = sessionDir;
   await mkdir(folder, {recursive:true});
   const path = join(folder,'host-id');
   try { return await readFile(path,'utf8'); }
@@ -85,9 +109,11 @@ export async function begin() {
     ext_agent_host_id:host,redirect_uri:redirect,response_type:'code',scope:'openid profile email offline_access resource.invoke '+permission,
     resource,state,nonce,code_challenge_method:'S256',code_challenge:createHash('sha256').update(verifier).digest('base64url')});
   await new Promise((resolve,reject) => {
-    const child = spawn('rundll32.exe',['url.dll,FileProtocolHandler',url.href],{windowsHide:true,stdio:'ignore'});
+    const child = macOS
+      ? spawn('/usr/bin/open',[url.href],{stdio:'ignore'})
+      : spawn('rundll32.exe',['url.dll,FileProtocolHandler',url.href],{windowsHide:true,stdio:'ignore'});
     child.once('error',reject);
-    child.once('exit',code => code === 0 ? resolve() : reject(new Error('Windows no pudo abrir el navegador predeterminado.')));
+    child.once('exit',code => code === 0 ? resolve() : reject(new Error('No se pudo abrir el navegador predeterminado.')));
   });
   return status();
 }
@@ -136,7 +162,7 @@ export async function callback(query) {
     const account = await identity(token.id_token,client,pending.nonce);
     if (attempt !== pending) return false;
     session = {client,account,token,expires:Date.now()+1000*token.expires_in};
-    await persist(session).catch(()=>{loginError='Cuenta conectada, pero Windows no pudo guardar la sesión.';});
+    await persist(session).catch(()=>{loginError='Cuenta conectada, pero no se pudo guardar la sesión.';});
     return true;
   } catch (error) { if (attempt === pending) loginError = error.message; return false; }
   finally { if (attempt === pending) attempt = undefined; }
@@ -164,7 +190,7 @@ async function access() {
       if (session !== active || !token.access_token || (token.scope && !token.scope.split(/\s+/).includes(permission))) throw new Error('Vuelve a conectar ChatGPT.');
       active.token = {...active.token,...token};
       active.expires = Date.now()+1000*token.expires_in;
-      await persist(active).catch(()=>{loginError='Windows no pudo guardar la sesión renovada.';});
+      await persist(active).catch(()=>{loginError='No se pudo guardar la sesión renovada.';});
       return token.access_token;
     }).finally(() => { refreshing = undefined; });
   return refreshing;

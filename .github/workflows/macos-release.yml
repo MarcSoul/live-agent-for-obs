@@ -1,0 +1,122 @@
+name: macOS universal
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/macos-release.yml
+      - native/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-universal
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 35
+    env:
+      VERSION: 0.7.5
+      NODE_VERSION: 24.22.3
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build universal OBS dock
+        shell: bash
+        run: |
+          template="$RUNNER_TEMP/obs-plugin-template"
+          git clone https://github.com/obsproject/obs-plugintemplate.git "$template"
+          git -C "$template" checkout 3e7d7ac3b5342cd7d9b88890b9c70b472d1520fc
+          cp native/plugin.cpp "$template/src/live-agent.cpp"
+          mkdir -p "$template/data/locale"
+          cp native/en-US.ini "$template/data/locale/en-US.ini"
+          python3 - "$template" "$VERSION" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          root = Path(sys.argv[1])
+          spec = root / "buildspec.json"
+          metadata = json.loads(spec.read_text())
+          metadata.update(name="live-agent", displayName="Live Agent", version=sys.argv[2],
+                          author="MarcSoul", website="https://github.com/MarcSoul/live-agent-for-obs")
+          metadata["platformConfig"]["macos"]["bundleId"] = "com.marcsoul.live-agent"
+          spec.write_text(json.dumps(metadata, indent=2) + "\n")
+          cmake = root / "CMakeLists.txt"
+          source = cmake.read_text().replace("Widgets Core)", "Widgets Core Network REQUIRED)")
+          source = source.replace("Qt6::Core Qt6::Widgets)", "Qt6::Core Qt6::Widgets Qt6::Network)")
+          source = source.replace("src/plugin-main.c)", 'src/live-agent.cpp)\ntarget_link_libraries(${CMAKE_PROJECT_NAME} PRIVATE "-framework Security" "-framework CoreFoundation")')
+          cmake.write_text(source)
+          PY
+          cd "$template"
+          cmake --preset macos -DENABLE_FRONTEND_API=ON -DENABLE_QT=ON -DCODESIGN_IDENTITY=-
+          cmake --build --preset macos
+      - name: Bundle the runtime
+        shell: bash
+        run: |
+          package="$RUNNER_TEMP/package"
+          bundle="$package/live-agent.plugin"
+          bin="$bundle/Contents/MacOS"
+          payload="$bundle/Contents/Resources/live-agent"
+          template="$RUNNER_TEMP/obs-plugin-template"
+          mkdir -p "$package"
+          ditto "$template/build_macos/rundir/RelWithDebInfo/live-agent.plugin" "$bundle"
+          mkdir -p "$payload"
+          deps="$(mktemp -d)"
+          base="https://nodejs.org/dist/v$NODE_VERSION"
+          curl -fsSL --retry 3 "$base/SHASUMS256.txt" -o "$deps/SHASUMS256.txt"
+          for arch in arm64 x64; do
+            name="node-v$NODE_VERSION-darwin-$arch"
+            archive="$name.tar.gz"
+            curl -fsSL --retry 3 "$base/$archive" -o "$deps/$archive"
+            (cd "$deps"; awk -v file="$archive" '$2 == file { print; found = 1 } END { if (!found) exit 1 }' SHASUMS256.txt | shasum -a 256 -c -)
+            tar -xzf "$deps/$archive" -C "$deps" "$name/bin/node" "$name/LICENSE"
+          done
+          lipo -create "$deps/node-v$NODE_VERSION-darwin-arm64/bin/node" "$deps/node-v$NODE_VERSION-darwin-x64/bin/node" -output "$bin/node"
+          chmod 755 "$bin/node"
+          xcrun clang -arch arm64 -arch x86_64 -mmacosx-version-min=13.5 \
+            -framework Security -framework CoreFoundation native/macos-keychain.c -o "$bin/live-agent-keychain"
+          cp "$deps/node-v$NODE_VERSION-darwin-arm64/LICENSE" "$payload/Node-LICENSE.txt"
+          cp actions.mjs chatgpt.mjs graphics.mjs obs.mjs server.mjs "$payload/"
+          cp -R public "$payload/"
+          for binary in live-agent node live-agent-keychain; do
+            lipo -verify_arch arm64 x86_64 "$bin/$binary"
+          done
+          codesign --force --sign - "$bin/node"
+          codesign --force --sign - "$bin/live-agent-keychain"
+          codesign --force --sign - "$bundle"
+          codesign --verify --deep --strict "$bundle"
+      - name: Smoke-test the packaged runtime
+        shell: bash
+        run: |
+          bundle="$RUNNER_TEMP/package/live-agent.plugin"
+          node="$bundle/Contents/MacOS/node"
+          payload="$bundle/Contents/Resources/live-agent"
+          "$node" --version
+          for file in "$payload"/*.mjs; do "$node" --check "$file"; done
+          "$node" "$payload/server.mjs" > "$RUNNER_TEMP/live-agent.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          for attempt in {1..20}; do
+            if curl -fsS --max-time 2 http://127.0.0.1:47831/ -o "$RUNNER_TEMP/panel.html"; then
+              grep -q 'Live Agent' "$RUNNER_TEMP/panel.html"
+              exit 0
+            fi
+            sleep 1
+          done
+          cat "$RUNNER_TEMP/live-agent.log"
+          exit 1
+      - name: Package macOS preview
+        shell: bash
+        run: |
+          mkdir -p dist
+          archive="live-agent-$VERSION-macos-universal.zip"
+          ditto -c -k --keepParent "$RUNNER_TEMP/package/live-agent.plugin" "dist/$archive"
+          (cd dist; shasum -a 256 "$archive" > "$archive.sha256")
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Live-Agent-macOS-universal
+          path: dist/
+          if-no-files-found: error
