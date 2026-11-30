@@ -6,6 +6,8 @@
 #elif defined(__APPLE__)
 #include <Security/Security.h>
 #include <dlfcn.h>
+// The login keychain works from a plugin loaded by OBS without access-group entitlements.
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
 #endif
 #include <obs-frontend-api.h>
 #include <QAction>
@@ -187,12 +189,12 @@ public:
 			modelBox->clear();
 			reasoningBox->clear();
 			const auto catalog = data.value("models").toArray();
-			for (const auto &entry : catalog) {
+			for (const auto entry : catalog) {
 				const auto item = entry.toObject();
 				modelBox->addItem(item.value("label").toString(), item.value("slug").toString());
 			}
 			const auto levels = data.value("levels").toArray();
-			for (const auto &entry : levels)
+			for (const auto entry : levels)
 				reasoningBox->addItem(entry.toString(), entry.toString());
 			modelBox->setCurrentIndex(modelBox->findData(data.value("model").toString()));
 			reasoningBox->setCurrentIndex(reasoningBox->findData(data.value("reasoning").toString()));
@@ -410,7 +412,7 @@ private:
 				append(result.value("message").toString());
 				const auto preview = result.value("state").toObject().value("preview").toString();
 				QJsonArray sources;
-				for (const auto &entry : steps) {
+				for (const auto entry : steps) {
 					const auto step = entry.toObject();
 					if (step.value("scene").toString() == preview && !step.value("source").toString().isEmpty())
 						sources.append(step.value("source"));

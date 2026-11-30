@@ -14,7 +14,7 @@ permissions:
 
 concurrency:
   group: macos-universal
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   build:
@@ -79,7 +79,7 @@ jobs:
           lipo -create "$deps/node-v$NODE_VERSION-darwin-arm64/bin/node" "$deps/node-v$NODE_VERSION-darwin-x64/bin/node" -output "$bin/node"
           chmod 755 "$bin/node"
           xcrun clang -arch arm64 -arch x86_64 -mmacosx-version-min=13.5 \
-            -framework Security -framework CoreFoundation native/macos-keychain.c -o "$bin/live-agent-keychain"
+            -Wno-deprecated-declarations -framework Security -framework CoreFoundation native/macos-keychain.c -o "$bin/live-agent-keychain"
           cp "$deps/node-v$NODE_VERSION-darwin-arm64/LICENSE" "$payload/Node-LICENSE.txt"
           cp actions.mjs chatgpt.mjs graphics.mjs obs.mjs server.mjs "$payload/"
           cp -R public "$payload/"
