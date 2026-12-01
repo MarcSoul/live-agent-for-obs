@@ -21,7 +21,7 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 35
     env:
-      VERSION: 0.8.0
+      VERSION: 0.9.0
       NODE_VERSION: 24.22.3
     steps:
       - uses: actions/checkout@v4
@@ -32,6 +32,7 @@ jobs:
           git clone https://github.com/obsproject/obs-plugintemplate.git "$template"
           git -C "$template" checkout 3e7d7ac3b5342cd7d9b88890b9c70b472d1520fc
           cp native/plugin.cpp "$template/src/live-agent.cpp"
+          cp native/voice.hpp "$template/src/voice.hpp"
           mkdir -p "$template/data/locale"
           cp native/en-US.ini "$template/data/locale/en-US.ini"
           python3 - "$template" "$VERSION" <<'PY'
@@ -80,14 +81,34 @@ jobs:
           chmod 755 "$bin/node"
           xcrun clang -arch arm64 -arch x86_64 -mmacosx-version-min=13.5 \
             -Wno-deprecated-declarations -framework Security -framework CoreFoundation native/macos-keychain.c -o "$bin/live-agent-keychain"
+          whisper="$RUNNER_TEMP/whisper"
+          git init "$whisper"
+          git -C "$whisper" fetch --depth 1 https://github.com/ggml-org/whisper.cpp.git 4979e04f5dcaccb36057e059bbaed8a2f5288315
+          git -C "$whisper" checkout --detach FETCH_HEAD
+          for arch in arm64 x86_64; do
+            cmake -S "$whisper" -B "$whisper/build-$arch" -DCMAKE_BUILD_TYPE=Release \
+              -DCMAKE_SYSTEM_NAME=Darwin -DCMAKE_SYSTEM_PROCESSOR="$arch" \
+              -DCMAKE_OSX_ARCHITECTURES="$arch" -DCMAKE_OSX_DEPLOYMENT_TARGET=13.5 \
+              -DBUILD_SHARED_LIBS=OFF -DGGML_NATIVE=OFF -DGGML_METAL=OFF -DGGML_OPENMP=OFF \
+              -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_SERVER=OFF
+            cmake --build "$whisper/build-$arch" --target whisper-cli --parallel 3
+          done
+          lipo -create "$whisper/build-arm64/bin/whisper-cli" "$whisper/build-x86_64/bin/whisper-cli" \
+            -output "$bin/whisper-cli"
+          chmod 755 "$bin/whisper-cli"
+          mkdir -p "$payload/voice"
+          curl -fsSL --retry 3 'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base-q5_1.bin' -o "$payload/voice/ggml-base-q5_1.bin"
+          (cd "$payload/voice"; echo '422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898  ggml-base-q5_1.bin' | shasum -a 256 -c -)
+          cp "$whisper/LICENSE" "$payload/voice/Whisper-LICENSE.txt"
           cp "$deps/node-v$NODE_VERSION-darwin-arm64/LICENSE" "$payload/Node-LICENSE.txt"
           cp controls.mjs actions.mjs chatgpt.mjs graphics.mjs obs.mjs server.mjs "$payload/"
           cp -R public "$payload/"
-          for binary in live-agent node live-agent-keychain; do
+          for binary in live-agent node live-agent-keychain whisper-cli; do
             lipo "$bin/$binary" -verify_arch arm64 x86_64
           done
           codesign --force --sign - "$bin/node"
           codesign --force --sign - "$bin/live-agent-keychain"
+          codesign --force --sign - "$bin/whisper-cli"
           codesign --force --sign - "$bundle"
           codesign --verify --deep --strict "$bundle"
       - name: Smoke-test the packaged runtime
@@ -97,6 +118,9 @@ jobs:
           node="$bundle/Contents/MacOS/node"
           payload="$bundle/Contents/Resources/live-agent"
           "$node" --version
+          "$bundle/Contents/MacOS/whisper-cli" -m "$payload/voice/ggml-base-q5_1.bin" \
+            -f "$RUNNER_TEMP/whisper/samples/jfk.wav" -l en -ng -otxt -of "$RUNNER_TEMP/voice-test"
+          grep -qi 'country' "$RUNNER_TEMP/voice-test.txt"
           "$node" tests/controls.mjs
           for file in "$payload"/*.mjs; do "$node" --check "$file"; done
           "$node" "$payload/server.mjs" > "$RUNNER_TEMP/live-agent.log" 2>&1 &

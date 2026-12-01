@@ -9,13 +9,13 @@ on:
 permissions:
   contents: write
 concurrency:
-  group: windows-installer-0.8.0
+  group: windows-installer-0.9.0
   cancel-in-progress: false
 jobs:
   release:
     runs-on: windows-2022
     env:
-      VERSION: 0.8.0
+      VERSION: 0.9.0
       NODE_VERSION: 24.22.3
       GH_TOKEN: ${{ github.token }}
     steps:
@@ -42,6 +42,28 @@ jobs:
             & "$runtime/node.exe" --check $file.FullName
             if ($LASTEXITCODE -ne 0) { throw "Invalid JavaScript in $file" }
           }
+      - name: Build and verify local speech runtime
+        shell: pwsh
+        run: |
+          $whisper = "$env:RUNNER_TEMP/whisper"
+          git init $whisper
+          git -C $whisper fetch --depth 1 https://github.com/ggml-org/whisper.cpp.git 4979e04f5dcaccb36057e059bbaed8a2f5288315
+          if ($LASTEXITCODE -ne 0) { throw "Whisper download failed" }
+          git -C $whisper checkout --detach FETCH_HEAD
+          if ($LASTEXITCODE -ne 0) { throw "Whisper checkout failed" }
+          cmake -S $whisper -B "$whisper/build" -A x64 -DBUILD_SHARED_LIBS=OFF -DGGML_NATIVE=OFF -DGGML_OPENMP=OFF -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_SERVER=OFF
+          if ($LASTEXITCODE -ne 0) { throw "Whisper configuration failed" }
+          cmake --build "$whisper/build" --config Release --target whisper-cli --parallel 3
+          if ($LASTEXITCODE -ne 0) { throw "Whisper build failed" }
+          Copy-Item "$whisper/build/bin/Release/whisper-cli.exe" installer/payload/runtime/
+          $voice = "installer/payload/voice"
+          New-Item -ItemType Directory -Force $voice | Out-Null
+          Invoke-WebRequest "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base-q5_1.bin" -OutFile "$voice/ggml-base-q5_1.bin"
+          if ((Get-FileHash "$voice/ggml-base-q5_1.bin").Hash -ine '422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898') { throw "Whisper model checksum mismatch" }
+          Copy-Item "$whisper/LICENSE" "$voice/Whisper-LICENSE.txt"
+          $sample = "$env:RUNNER_TEMP/voice-test"
+          & installer/payload/runtime/whisper-cli.exe -m "$voice/ggml-base-q5_1.bin" -f "$whisper/samples/jfk.wav" -l en -ng -otxt -of $sample
+          if ($LASTEXITCODE -ne 0 -or -not (Select-String -Quiet -Pattern 'country' -Path "$sample.txt")) { throw "Speech transcription failed" }
       - name: Verify OBS controls
         run: installer/payload/runtime/node.exe tests/controls.mjs
       - name: Verify graphic rendering on Windows
@@ -60,6 +82,7 @@ jobs:
           git -C $template checkout 3e7d7ac3b5342cd7d9b88890b9c70b472d1520fc
           if ($LASTEXITCODE -ne 0) { throw "OBS template checkout failed" }
           Copy-Item native/plugin.cpp "$template/src/live-agent.cpp"
+          Copy-Item native/voice.hpp "$template/src/voice.hpp"
           $specPath = "$template/buildspec.json"
           $spec = Get-Content $specPath -Raw | ConvertFrom-Json
           $spec.name = 'live-agent'

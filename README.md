@@ -2,6 +2,22 @@
 
 Disponible para **Windows** y en preparación para **macOS**. Panel acoplable para crear y preparar escenas, añadir cámaras y audio ya configurados, dar de alta rótulos, fondos de color e imágenes y editar su posición, escala y visibilidad.
 
+## Órdenes de voz (0.9.0)
+
+En **Herramientas → Live Agent: conexión**, selecciona una fuente de audio de OBS y
+el idioma de la orden. Mantén pulsado **Mantén para hablar** en el panel y suelta para
+transcribir y enviar la instrucción directamente. También puedes asignar
+**Live Agent: Mantener para hablar** en **Ajustes → Atajos**.
+
+Usa una fuente de micrófono dedicada si necesitas separar las órdenes de la mezcla.
+Live Agent lee el audio de esa fuente durante la pulsación, sin cambiar el ruteo
+del mezclador. Whisper transcribe localmente con el modelo incluido y borra el
+archivo temporal al terminar. El texto se envía al mismo servicio de IA que las
+órdenes escritas. Cada pulsación admite hasta 20 segundos.
+
+En macOS, firma también `live-agent.plugin/Contents/MacOS/whisper-cli` con
+Developer ID Application antes de volver a firmar el bundle y enviarlo a notarizar.
+
 ## Control de OBS (0.8.0)
 
 Además de escenas y grafismos, puedes pedir cambios de resolución de lienzo y de salida,

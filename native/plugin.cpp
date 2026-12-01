@@ -36,6 +36,9 @@
 #include <QTextEdit>
 #include <QTextCursor>
 #include <QTimer>
+#include <QTemporaryDir>
+#include <QRegularExpression>
+#include "voice.hpp"
 #include <QUrl>
 #include <QVBoxLayout>
 #include <functional>
@@ -48,6 +51,7 @@ MODULE_EXPORT const char *obs_module_name() { return "Live Agent"; }
 namespace {
 const QString origin = QStringLiteral("http://127.0.0.1:47831");
 constexpr auto dockId = "marcsoul-live-agent";
+QSettings voiceSettings() { return QSettings(QStringLiteral("MarcSoul"), QStringLiteral("LiveAgent")); }
 #ifdef __APPLE__
 constexpr char wsService[] = "com.marcsoul.live-agent.obs-websocket";
 constexpr char wsAccount[] = "default";
@@ -71,9 +75,37 @@ public:
 		auto *row = new QHBoxLayout;
 		send = new QPushButton(tr("Enviar"), this);
 		attach = new QPushButton(tr("Adjuntar cartel"), this);
+		speak = new QPushButton(tr("Mantén para hablar"), this);
+		row->addWidget(speak);
 		row->addWidget(attach);
 		row->addWidget(send);
 		layout->addLayout(row);
+		connect(speak, &QPushButton::pressed, this, [this] { beginVoice(); });
+		connect(speak, &QPushButton::released, this, [this] { endVoice(); });
+		voiceHotkey = obs_hotkey_register_frontend("LiveAgent.PushToTalk", "Live Agent: Mantener para hablar",
+			[](void *data, obs_hotkey_id, obs_hotkey_t *, bool pressed) {
+				auto *self = static_cast<Panel *>(data);
+				QMetaObject::invokeMethod(self, [self, pressed] {
+					if (pressed)
+						self->beginVoice(true);
+					else
+						self->endVoice(true);
+				}, Qt::QueuedConnection);
+			}, this);
+		if (voiceHotkey != OBS_INVALID_HOTKEY_ID)
+			obs_frontend_add_save_callback(saveVoiceHotkey, this);
+
+		connect(&transcriber, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
+			if (error == QProcess::FailedToStart)
+				finishVoice(tr("No se pudo iniciar el transcriptor local."));
+		});
+		connect(&transcriber, &QProcess::finished, this, [this](int code, QProcess::ExitStatus exit) {
+			finishVoice(exit == QProcess::NormalExit && code == 0 ? QString{} : tr("Falló la transcripción local."));
+		});
+		connect(&transcriber, &QProcess::readyReadStandardOutput, this, [this] { transcriber.readAllStandardOutput(); });
+		connect(&transcriber, &QProcess::readyReadStandardError, this, [this] { transcriber.readAllStandardError(); });
+		voiceTimeout.setSingleShot(true);
+		connect(&voiceTimeout, &QTimer::timeout, &transcriber, &QProcess::kill);
 		connect(send, &QPushButton::clicked, this, [this] { submit(); });
 		connect(prompt, &QLineEdit::returnPressed, this, [this] { submit(); });
 		connect(attach, &QPushButton::clicked, this, [this] {
@@ -91,6 +123,16 @@ public:
 
 	~Panel() override
 	{
+		if (voiceHotkey != OBS_INVALID_HOTKEY_ID) {
+			obs_frontend_remove_save_callback(saveVoiceHotkey, this);
+			obs_hotkey_unregister(voiceHotkey);
+		}
+		voice.stop();
+		transcriber.disconnect(this);
+		if (transcriber.state() != QProcess::NotRunning) {
+			transcriber.kill();
+			transcriber.waitForFinished(2000);
+		}
 		if (runtime.state() != QProcess::NotRunning) {
 			runtime.kill();
 			runtime.waitForFinished(2000);
@@ -153,6 +195,31 @@ public:
 			if (!CredWriteW(&credential, 0))
 				account->setText(tr("Windows no pudo guardar la contraseña de OBS."));
 #endif
+		});
+		auto *microphone = new QComboBox(settings);
+		microphone->addItem(tr("Sin entrada de voz"), QString{});
+		obs_enum_sources([](void *data, obs_source_t *source) {
+			if (obs_source_get_output_flags(source) & OBS_SOURCE_AUDIO) {
+				auto *box = static_cast<QComboBox *>(data);
+				box->addItem(QString::fromUtf8(obs_source_get_name(source)),
+					     QString::fromUtf8(obs_source_get_uuid(source)));
+			}
+			return true;
+		}, microphone);
+		microphone->setCurrentIndex(qMax(0, microphone->findData(voiceSettings().value("microphone"))));
+		layout->addWidget(new QLabel(tr("Entrada de audio para órdenes de voz"), settings));
+		layout->addWidget(microphone);
+		connect(microphone, &QComboBox::currentIndexChanged, this, [microphone](int) {
+			voiceSettings().setValue("microphone", microphone->currentData());
+		});
+		auto *language = new QComboBox(settings);
+		language->addItem(tr("Español"), QStringLiteral("es"));
+		language->addItem(tr("English"), QStringLiteral("en"));
+		language->addItem(tr("Detección automática"), QStringLiteral("auto"));
+		language->setCurrentIndex(qMax(0, language->findData(voiceSettings().value("voiceLanguage", "es"))));
+		layout->addWidget(language);
+		connect(language, &QComboBox::currentIndexChanged, this, [language](int) {
+			voiceSettings().setValue("voiceLanguage", language->currentData());
 		});
 		auto *login = new QPushButton(tr("Continuar con ChatGPT"), settings);
 		auto *logout = new QPushButton(tr("Desconectar"), settings);
@@ -260,6 +327,33 @@ private:
 	QLineEdit *prompt;
 	QPushButton *send;
 	QPushButton *attach;
+	QPushButton *speak;
+	VoiceCapture voice;
+	obs_hotkey_id voiceHotkey = OBS_INVALID_HOTKEY_ID;
+	bool voiceFromHotkey = false;
+
+	static void saveVoiceHotkey(obs_data_t *config, bool saving, void *data)
+	{
+		const auto id = static_cast<Panel *>(data)->voiceHotkey;
+		constexpr auto key = "liveAgentVoiceHotkey";
+		if (saving) {
+			auto *bindings = obs_hotkey_save(id);
+			if (bindings) {
+				obs_data_set_array(config, key, bindings);
+				obs_data_array_release(bindings);
+			}
+		} else {
+			auto *bindings = obs_data_get_array(config, key);
+			obs_hotkey_load(id, bindings);
+			if (bindings)
+				obs_data_array_release(bindings);
+		}
+	}
+
+	std::unique_ptr<QTemporaryDir> voiceFiles;
+	QProcess transcriber;
+	QTimer voiceTimeout;
+
 	QString password = [] {
 #ifdef __APPLE__
 		UInt32 size = 0;
@@ -350,6 +444,7 @@ private:
 		busy = false;
 		send->setEnabled(true);
 		attach->setEnabled(true);
+		speak->setEnabled(true);
 		status->setText(error);
 		prompt->setFocus();
 	}
@@ -363,6 +458,7 @@ private:
 		busy = true;
 		send->setEnabled(false);
 		attach->setEnabled(false);
+		speak->setEnabled(false);
 		prompt->clear();
 		append(tr("Tú: %1").arg(text));
 		status->setText(tr("Consultando…"));
@@ -387,9 +483,90 @@ private:
 		});
 	}
 
-	void plan(const QString &text)
+	void beginVoice(bool hotkey = false)
 	{
-		post("/plan", {{"password", password}, {"prompt", text}, {"inspectPreview", "auto"}}, [this, text](const QJsonObject &data, const QString &error) {
+		if (busy || voice.active())
+			return;
+		const auto uuid = voiceSettings().value("microphone").toString().toUtf8();
+		if (uuid.isEmpty() || !voice.start(uuid)) {
+			status->setText(tr("Selecciona una entrada de voz activa en Herramientas → Live Agent: conexión."));
+			return;
+		}
+		voiceFromHotkey = hotkey;
+		busy = true;
+		send->setEnabled(false);
+		attach->setEnabled(false);
+		status->setText(tr("Escuchando… suelta para enviar (máximo 20 s)."));
+	}
+
+	void endVoice(bool hotkey = false)
+	{
+		if (!voice.active() || voiceFromHotkey != hotkey)
+			return;
+		voice.stop();
+		if (!voice.hasSpeech()) {
+			done(tr("No se detectó una orden de voz."));
+			return;
+		}
+		ensureRuntime();
+		const auto runtimePath = QFileInfo(runtime.program()).absolutePath();
+		const auto assets = runtime.workingDirectory() + "/voice";
+#ifdef _WIN32
+		const auto executable = runtimePath + "/whisper-cli.exe";
+		transcriber.setCreateProcessArgumentsModifier([](QProcess::CreateProcessArguments *args) {
+			args->flags |= 0x08000000;
+		});
+#else
+		const auto executable = runtimePath + "/whisper-cli";
+#endif
+		const auto model = assets + "/ggml-base-q5_1.bin";
+		if (!QFileInfo(executable).isFile() || !QFileInfo(model).isFile()) {
+			done(tr("Falta el transcriptor o el modelo de voz. Reinstala Live Agent."));
+			return;
+		}
+		voiceFiles = std::make_unique<QTemporaryDir>();
+		if (!voiceFiles->isValid() || !voice.writeWave(voiceFiles->filePath("command.wav"))) {
+			finishVoice(tr("No se pudo preparar el audio para transcribir."));
+			return;
+		}
+		status->setText(tr("Transcribiendo en este equipo…"));
+		speak->setEnabled(false);
+		transcriber.setProcessChannelMode(QProcess::SeparateChannels);
+		transcriber.setWorkingDirectory(voiceFiles->path());
+		voiceTimeout.start(30000);
+		transcriber.start(executable, {"-m", model, "-f", "command.wav", "-of", "command",
+			 "-otxt", "-nt", "-ng", "-l", voiceSettings().value("voiceLanguage", "es").toString()});
+	}
+
+	void finishVoice(const QString &error)
+	{
+		voiceTimeout.stop();
+		QString text;
+		if (error.isEmpty() && voiceFiles) {
+			QFile transcript(voiceFiles->filePath("command.txt"));
+			if (transcript.open(QIODevice::ReadOnly))
+				text = QString::fromUtf8(transcript.read(8192)).simplified();
+			transcript.close();
+		}
+		voiceFiles.reset();
+		if (!error.isEmpty()) {
+			done(error);
+			return;
+		}
+		text.remove(QRegularExpression(QStringLiteral(R"(\[[^\]]*\]|\([^)]*\))")));
+		text = text.simplified();
+		if (!text.contains(QRegularExpression(QStringLiteral("\\p{L}"))) || text.size() > 2000) {
+			done(tr("No se entendió una orden de voz."));
+			return;
+		}
+		append(tr("Tú (voz): %1").arg(text));
+		status->setText(tr("Consultando…"));
+		plan(text, true);
+	}
+
+	void plan(const QString &text, bool spoken = false)
+	{
+		post("/plan", {{"password", password}, {"prompt", text}, {"spoken", spoken}, {"inspectPreview", "auto"}}, [this, text](const QJsonObject &data, const QString &error) {
 			if (!error.isEmpty()) {
 				done(error);
 				return;

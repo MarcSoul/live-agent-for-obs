@@ -1,3 +1,5 @@
+Live Agent 0.9.0 incorpora órdenes de voz con Whisper local. Selecciona una entrada de OBS, mantén pulsado el botón de voz y suelta para ejecutar.
+
 Live Agent 0.8.0 añade control de vídeo, perfiles, colecciones, transiciones, audio y salidas de OBS. El panel verifica el resultado después de cada operación.
 
 Los recursos nuevos pueden generarse desde cero con HTML, CSS, SVG y JavaScript, con ejecución aislada. Se conserva la edición de recursos anteriores y el control de escenas y fuentes.
