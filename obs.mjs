@@ -1,3 +1,4 @@
+import {controlState} from './controls.mjs';
 import {readGraphic} from './graphics.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 
@@ -39,7 +40,7 @@ export async function connect(password) {
           else if (!response.requestStatus.result) reject(new Error(requestType + ': ' + (response.requestStatus.comment || response.requestStatus.code)));
           else resolve(response.responseData ?? {});
         };
-        const waitMs = /^(Create|Set|Press)|Screenshot$/.test(requestType) ? 15000 : 5000;
+        const waitMs = /^(Create|Set|Press|Start|Stop)|Screenshot$/.test(requestType) ? 15000 : 5000;
         const timeout = setTimeout(() => finish(null, new Error('OBS no respondió a '+requestType+' en '+waitMs/1000+' s. Si era un cambio, comprueba si OBS llegó a aplicarlo.')),waitMs);
         pending.set(requestId, finish);
         try { socket.send(JSON.stringify({op: 6, d: {requestType, requestId, requestData}})); }
@@ -50,8 +51,8 @@ export async function connect(password) {
 }
 
 export async function inventory(obs) {
-  const [list, mode, collection, inputs, unversioned, inputKinds, video] = await Promise.all([
-    obs.request('GetSceneList'), obs.request('GetStudioModeEnabled'), obs.request('GetSceneCollectionList'), obs.request('GetInputList'), obs.request('GetInputList',{unversioned:true}), obs.request('GetInputKindList'), obs.request('GetVideoSettings')
+  const [list, mode, collection, inputs, unversioned, inputKinds, video, version] = await Promise.all([
+    obs.request('GetSceneList'), obs.request('GetStudioModeEnabled'), obs.request('GetSceneCollectionList'), obs.request('GetInputList'), obs.request('GetInputList',{unversioned:true}), obs.request('GetInputKindList'), obs.request('GetVideoSettings'), obs.request('GetVersion')
   ]);
   async function items(container, group = false) {
     const result = await obs.request(group ? 'GetGroupSceneItemList' : 'GetSceneItemList', {sceneName: container});
@@ -68,6 +69,7 @@ export async function inventory(obs) {
     const settings = plain === 'browser_source' ? await obs.request('GetInputSettings',{inputName:input.inputName}) : null;
     return {...input,inputKindUnversioned:plain,graphic:settings ? readGraphic(settings.inputSettings.url) : null};
   }));
-  return {collection:collection.currentSceneCollectionName,program:list.currentProgramSceneName,preview:list.currentPreviewSceneName,
+  const control = await controlState(obs,version.availableRequests);
+  return {video,control,collections:collection.sceneCollections,collection:collection.currentSceneCollectionName,program:list.currentProgramSceneName,preview:list.currentPreviewSceneName,
     studio:mode.studioModeEnabled,scenes,inputKinds:inputKinds.inputKinds,inputs:sources,canvas:{width:video.baseWidth,height:video.baseHeight}};
 }

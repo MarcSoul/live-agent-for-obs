@@ -2,6 +2,21 @@
 
 Disponible para **Windows** y en preparación para **macOS**. Panel acoplable para crear y preparar escenas, añadir cámaras y audio ya configurados, dar de alta rótulos, fondos de color e imágenes y editar su posición, escala y visibilidad.
 
+## Control de OBS (0.8.0)
+
+Además de escenas y grafismos, puedes pedir cambios de resolución de lienzo y de salida,
+FPS, perfil, colección, transición, Modo Estudio y escena en Programa. También puedes
+ajustar volumen, silencio, monitorización y retardo de audio, activar filtros existentes,
+cambiar la carpeta de grabación y arrancar o detener emisión, grabación, cámara virtual
+y búfer de repetición cuando OBS exponga la operación.
+
+Ejemplos: «Pon la salida a 1920 × 1080 y 60 FPS», «Ajusta el micrófono de sala a
+−6 dB» o «Cambia el bitrate de vídeo a 6000 kbps». El cambio de bitrate
+se aplica al perfil en modo de salida Sencillo. Los cambios de vídeo, perfil y
+grabación que requieren salidas detenidas se rechazan con una explicación si hay
+una salida activa. Las órdenes se aplican directamente y se comprueba el resultado
+leyendo el estado de OBS.
+
 ## macOS (versión preliminar)
 
 El paquete universal incluye el panel nativo y Node.js para Apple Silicon e Intel. Se compila en [GitHub Actions](https://github.com/MarcSoul/live-agent-for-obs/actions/workflows/macos-release.yml) y el ZIP de pruebas aparece como artefacto tras pasar las comprobaciones. El artefacto de CI usa firma ad hoc y está pendiente de firma Developer ID y notarización para distribución pública.

@@ -1,10 +1,12 @@
+import {compileControl,verifyControl} from './controls.mjs';
 import {graphicSpec,graphicUrl,readGraphic} from './graphics.mjs';
-export const kinds = ['scene','add','text','color','image','move','scale','fit','visibility','preview','graphic','restore-graphic'];
+export const kinds = ['scene','add','text','color','image','move','scale','fit','visibility','preview','graphic','restore-graphic','obs-control'];
 const fail = message => { throw new Error(message); };
 const contains = (items, name) => items.some(item => item.sourceName === name || contains(item.children ?? [],name));
 
 export function compile(action,state) {
   const {kind,scene:name,source,value,x,y,visible} = action;
+  if (kind === 'obs-control') return compileControl(value,state);
   if (!state.studio) fail('Activa el Modo Estudio.');
   if (!name?.trim() || name.length > 160) fail('Indica un nombre de escena válido.');
   const scene = state.scenes.find(entry => entry.sceneName === name);
@@ -91,6 +93,7 @@ export function review(actions,state) {
   const simulated = structuredClone(state);
   return actions.map(action => {
     const [request,args] = compile(action,simulated);
+    if (action.kind === 'obs-control') return {...action,operation:{request,args}};
     if (request === 'CreateScene') simulated.scenes.push({sceneName:action.scene,items:[]});
     if (request === 'CreateInput') simulated.inputs.push({inputName:action.source,inputKindUnversioned:args.inputKind.replace(/_v\d+$/,''),graphic:readGraphic(args.inputSettings.url)});
     if (request === 'SetInputSettings' && args.inputSettings.url)
@@ -103,6 +106,8 @@ export function review(actions,state) {
 }
 
 export async function verifyChange(obs,request,args) {
+  const control = await verifyControl(obs,request,args);
+  if (control !== undefined) return control;
   const equal = (actual,expected) => Object.entries(expected).every(([key,value]) => typeof value === 'number' ? Math.abs((actual?.[key] ?? (key === 'webpage_control_level' ? 0 : NaN)) - value) < 0.001 : (actual?.[key] ?? (['read_from_file','from_file','is_local_file','shutdown','restart_when_active'].includes(key) ? false : undefined)) === value);
   if (request === 'SetCurrentPreviewScene') { const result=await obs.request('GetCurrentPreviewScene'); return (result.currentPreviewSceneName ?? result.sceneName) === args.sceneName; }
   if (request === 'CreateScene') return (await obs.request('GetSceneList')).scenes.some(scene => scene.sceneName === args.sceneName);

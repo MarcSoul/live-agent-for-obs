@@ -9,13 +9,13 @@ on:
 permissions:
   contents: write
 concurrency:
-  group: windows-installer-0.7.5
+  group: windows-installer-0.8.0
   cancel-in-progress: false
 jobs:
   release:
     runs-on: windows-2022
     env:
-      VERSION: 0.7.5
+      VERSION: 0.8.0
       NODE_VERSION: 24.22.3
       GH_TOKEN: ${{ github.token }}
     steps:
@@ -36,12 +36,14 @@ jobs:
           $node = "$env:RUNNER_TEMP/node/node-v$env:NODE_VERSION-win-x64"
           Copy-Item "$node/node.exe" "$runtime/node.exe"
           Copy-Item "$node/LICENSE" "$runtime/LICENSE.txt"
-          Copy-Item graphics.mjs, actions.mjs, server.mjs, obs.mjs, chatgpt.mjs, start-windows.cmd, README.md -Destination installer/payload/
+          Copy-Item controls.mjs, graphics.mjs, actions.mjs, server.mjs, obs.mjs, chatgpt.mjs, start-windows.cmd, README.md -Destination installer/payload/
           Copy-Item public, docs -Destination installer/payload/ -Recurse
           foreach ($file in Get-ChildItem installer/payload/*.mjs) {
             & "$runtime/node.exe" --check $file.FullName
             if ($LASTEXITCODE -ne 0) { throw "Invalid JavaScript in $file" }
           }
+      - name: Verify OBS controls
+        run: installer/payload/runtime/node.exe tests/controls.mjs
       - name: Verify graphic rendering on Windows
         shell: pwsh
         run: |

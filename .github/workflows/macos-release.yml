@@ -21,7 +21,7 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 35
     env:
-      VERSION: 0.7.6
+      VERSION: 0.8.0
       NODE_VERSION: 24.22.3
     steps:
       - uses: actions/checkout@v4
@@ -81,7 +81,7 @@ jobs:
           xcrun clang -arch arm64 -arch x86_64 -mmacosx-version-min=13.5 \
             -Wno-deprecated-declarations -framework Security -framework CoreFoundation native/macos-keychain.c -o "$bin/live-agent-keychain"
           cp "$deps/node-v$NODE_VERSION-darwin-arm64/LICENSE" "$payload/Node-LICENSE.txt"
-          cp actions.mjs chatgpt.mjs graphics.mjs obs.mjs server.mjs "$payload/"
+          cp controls.mjs actions.mjs chatgpt.mjs graphics.mjs obs.mjs server.mjs "$payload/"
           cp -R public "$payload/"
           for binary in live-agent node live-agent-keychain; do
             lipo "$bin/$binary" -verify_arch arm64 x86_64
@@ -97,6 +97,7 @@ jobs:
           node="$bundle/Contents/MacOS/node"
           payload="$bundle/Contents/Resources/live-agent"
           "$node" --version
+          "$node" tests/controls.mjs
           for file in "$payload"/*.mjs; do "$node" --check "$file"; done
           "$node" "$payload/server.mjs" > "$RUNNER_TEMP/live-agent.log" 2>&1 &
           pid=$!
