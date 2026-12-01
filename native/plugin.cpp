@@ -24,6 +24,8 @@
 #include <QJsonObject>
 #include <QLabel>
 #include <QLineEdit>
+#include <QKeyEvent>
+#include <QPlainTextEdit>
 #include <QMainWindow>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
@@ -34,6 +36,7 @@
 #include <QPushButton>
 #include <QSettings>
 #include <QTextEdit>
+#include <QTextDocument>
 #include <QTextCursor>
 #include <QTimer>
 #include <QTemporaryDir>
@@ -57,6 +60,26 @@ constexpr char wsService[] = "com.marcsoul.live-agent.obs-websocket";
 constexpr char wsAccount[] = "default";
 #endif
 
+class PromptEdit final : public QPlainTextEdit {
+public:
+	using QPlainTextEdit::QPlainTextEdit;
+	std::function<void()> submit;
+
+protected:
+	void keyPressEvent(QKeyEvent *event) override
+	{
+		const auto key = event->key();
+		if ((key == Qt::Key_Return || key == Qt::Key_Enter) &&
+		    (event->modifiers() & ~Qt::KeypadModifier) == Qt::NoModifier) {
+			event->accept();
+			if (!event->isAutoRepeat() && submit)
+				submit();
+			return;
+		}
+		QPlainTextEdit::keyPressEvent(event);
+	}
+};
+
 class Panel final : public QWidget {
 public:
 	Panel()
@@ -69,7 +92,10 @@ public:
 		status = new QLabel(this);
 		status->setWordWrap(true);
 		layout->addWidget(status);
-		prompt = new QLineEdit(this);
+		prompt = new PromptEdit(this);
+		prompt->setTabChangesFocus(true);
+		prompt->setFixedHeight(2 * prompt->fontMetrics().lineSpacing() +
+				       2 * prompt->frameWidth() + 2 * int(prompt->document()->documentMargin()) + 4);
 		prompt->setPlaceholderText(tr("Pide una escena, un grafismo o escribe /model"));
 		layout->addWidget(prompt);
 		auto *row = new QHBoxLayout;
@@ -107,7 +133,7 @@ public:
 		voiceTimeout.setSingleShot(true);
 		connect(&voiceTimeout, &QTimer::timeout, &transcriber, &QProcess::kill);
 		connect(send, &QPushButton::clicked, this, [this] { submit(); });
-		connect(prompt, &QLineEdit::returnPressed, this, [this] { submit(); });
+		prompt->submit = [this] { submit(); };
 		connect(attach, &QPushButton::clicked, this, [this] {
 			poster = QFileDialog::getOpenFileName(this, tr("Selecciona el cartel"), {}, tr("Carteles (*.png *.jpg *.jpeg *.webp)"));
 			status->setText(poster.isEmpty() ? QString{} : QFileInfo(poster).fileName());
@@ -345,7 +371,7 @@ private:
 	QPointer<QDialog> settings;
 	QTextEdit *log;
 	QLabel *status;
-	QLineEdit *prompt;
+	PromptEdit *prompt;
 	QPushButton *send;
 	QPushButton *attach;
 	QPushButton *speak;
@@ -519,7 +545,7 @@ private:
 
 	void submit()
 	{
-		const QString text = prompt->text().trimmed();
+		const QString text = prompt->toPlainText().trimmed();
 		if (busy || text.isEmpty())
 			return;
 		ensureRuntime();

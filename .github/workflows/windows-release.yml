@@ -9,13 +9,13 @@ on:
 permissions:
   contents: write
 concurrency:
-  group: windows-installer-0.9.2
+  group: windows-installer-1.0.0
   cancel-in-progress: false
 jobs:
   release:
     runs-on: windows-2022
     env:
-      VERSION: 0.9.2
+      VERSION: 1.0.0
       NODE_VERSION: 24.22.3
       GH_TOKEN: ${{ github.token }}
     steps:
@@ -130,12 +130,12 @@ jobs:
           } finally {
             Stop-Process -Id $server.Id -ErrorAction SilentlyContinue
           }
-      - name: Publish prerelease
+      - name: Publish release
         shell: pwsh
         run: |
           $setup = Get-ChildItem dist/*Setup.exe
           $hashFile = "$($setup.FullName).sha256"
           "$((Get-FileHash $setup.FullName).Hash.ToLowerInvariant())  $($setup.Name)" | Set-Content $hashFile -Encoding ascii
-          gh release create "v$env:VERSION" $setup.FullName $hashFile --target "$env:GITHUB_SHA" --prerelease --title "Live Agent $env:VERSION para Windows" --notes-file installer/release-notes.md
+          gh release create "v$env:VERSION" $setup.FullName $hashFile --target "$env:GITHUB_SHA" --latest --title "Live Agent $env:VERSION" --notes-file installer/release-notes.md
           if ($LASTEXITCODE -ne 0) { throw "GitHub release failed" }
 

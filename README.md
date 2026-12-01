@@ -1,6 +1,6 @@
 # Live Agent
 
-Disponible para **Windows** y en preparación para **macOS**. Panel acoplable para crear y preparar escenas, añadir cámaras y audio ya configurados, dar de alta rótulos, fondos de color e imágenes y editar su posición, escala y visibilidad.
+Live Agent 1.0 para **Windows** y **macOS**. Panel acoplable para crear y preparar escenas, añadir cámaras y audio ya configurados, dar de alta rótulos, fondos de color e imágenes y editar su posición, escala y visibilidad.
 
 ## Órdenes de voz (0.9.0)
 
@@ -33,11 +33,11 @@ grabación que requieren salidas detenidas se rechazan con una explicación si h
 una salida activa. Las órdenes se aplican directamente y se comprueba el resultado
 leyendo el estado de OBS.
 
-## macOS (versión preliminar)
+## macOS
 
-El paquete universal incluye el panel nativo y Node.js para Apple Silicon e Intel. Se compila en [GitHub Actions](https://github.com/MarcSoul/live-agent-for-obs/actions/workflows/macos-release.yml) y el ZIP de pruebas aparece como artefacto tras pasar las comprobaciones. El artefacto de CI usa firma ad hoc y está pendiente de firma Developer ID y notarización para distribución pública.
+El instalador universal incluye el panel nativo, Node.js y Whisper para Apple Silicon e Intel. La compilación de [GitHub Actions](https://github.com/MarcSoul/live-agent-for-obs/actions/workflows/macos-release.yml) entrega un paquete para preparar la firma Developer ID y la notarización.
 
-1. Cierra OBS, descomprime el ZIP y copia `live-agent.plugin` en `~/Library/Application Support/obs-studio/plugins/`.
+1. Cierra OBS y abre el instalador `.pkg`. El plugin se instala en la carpeta de plugins de OBS de tu usuario.
 2. Abre OBS y activa el servidor WebSocket (puerto 4455) en **Herramientas → Ajustes del servidor WebSocket**.
 3. En **Herramientas → Live Agent: conexión**, guarda la contraseña de OBS y conecta tu cuenta de ChatGPT. Las dos credenciales se guardan en el llavero de macOS.
 4. Abre **Paneles → Live Agent**. Activa el Modo Estudio para preparar escenas y revisar el resultado en Previo.
