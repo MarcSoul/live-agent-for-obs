@@ -67,9 +67,9 @@ Con **Visión automática del previo** activada, una consulta normal incluye el 
 
 ## Grafismos animados
 
-Con el Modo Estudio activo, pide «Crea una escena Entrada y prepara una cortinilla estilo Black Note para The Night Band con dos minutos de cuenta atrás. Déjala en previo». Puedes adjuntar un cartel PNG, JPEG o WebP de hasta 8 MB. También puedes dar una URL HTTPS pública de imagen. El panel muestra el grafismo antes de aplicarlo.
+Con el Modo Estudio activo, pide «Crea una escena Entrada y prepara una cortinilla con el texto «Comenzamos en breve» con dos minutos de cuenta atrás. Déjala en previo». Puedes adjuntar un cartel PNG, JPEG o WebP de hasta 8 MB. También puedes dar una URL HTTPS pública de imagen. El panel muestra el grafismo antes de aplicarlo.
 
-Prueba «Reduce el cartel y destaca el contador» o «Restaura la versión anterior de Entrada». Las ediciones conservan la misma fuente de navegador. También puedes pedir una pantalla de espera o un tercio inferior, con estilos Black Note, Editorial y Minimal. El contador comienza al cargar el grafismo. Para reiniciarlo, actualiza la caché de la fuente de navegador desde OBS.
+Prueba «Reduce el cartel y destaca el contador» o «Restaura la versión anterior de Entrada». Las ediciones conservan la misma fuente de navegador. También puedes pedir una pantalla de espera o un tercio inferior, con un estilo editorial o minimalista. El contador comienza al cargar el grafismo. Para reiniciarlo, actualiza la caché de la fuente de navegador desde OBS.
 
 Deja Live Agent en marcha para que OBS pueda cargar los grafismos y los carteles locales. Los carteles quedan en el equipo y los ajustes del grafismo se conservan en la fuente de OBS. El modo de visión automática puede enviar una captura del previo a ChatGPT, como indica el panel.
 

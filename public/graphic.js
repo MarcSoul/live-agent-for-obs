@@ -14,7 +14,6 @@ title.textContent = spec.title;
 title.hidden = !spec.title;
 const stage = node('.stage');
 stage.classList.toggle('transparent',spec.transparent);
-node('.eyebrow').hidden = spec.clock && !spec.title;
 let hand;
 if (spec.clock) {
   const clock = document.createElement('div');
@@ -28,7 +27,6 @@ if (spec.clock) {
 }
 subtitle.textContent = spec.subtitle;
 subtitle.hidden = !spec.subtitle;
-node('.eyebrow').textContent = spec.style === 'black-note' ? 'Black Note Club · En directo' : 'En directo';
 
 function fit() {
   title.style.fontSize = '';

@@ -1,3 +1,5 @@
+Live Agent 0.9.2 elimina los textos promocionales predefinidos de los grafismos y limita la reutilización de textos a las órdenes de edición. Incluye la corrección de los selectores de modelo y razonamiento.
+
 Live Agent 0.9.1 corrige la actualización de los selectores de modelo y razonamiento. El panel muestra los ajustes activos y avisa si todavía responde un servicio anterior.
 
 Live Agent 0.9.0 incorpora órdenes de voz con Whisper local. Selecciona una entrada de OBS, mantén pulsado el botón de voz y suelta para ejecutar.

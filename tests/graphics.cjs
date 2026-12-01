@@ -9,7 +9,7 @@ const load = name => import(pathToFileURL(path.resolve(name)));
 const {compile,review} = await load('actions.mjs');
 const {readGraphic} = await load('graphics.mjs');
 const {server} = await load('server.mjs');
-const spec={type:'countdown',title:'Black Note presenta «'+'NOMBRE LARGO '.repeat(7)+'»',subtitle:'Concierto en directo · '.repeat(6),style:'black-note',seconds:120,poster:'https://example.com/cartel.jpg'};
+const spec={type:'countdown',title:'Comenzamos en breve «'+'NOMBRE LARGO '.repeat(7)+'»',subtitle:'Concierto en directo · '.repeat(6),style:'black-note',seconds:120,poster:'https://example.com/cartel.jpg'};
 const state={studio:true,program:'Directo',preview:'Ensayo',scenes:[{sceneName:'Ensayo',items:[]}],inputs:[],inputKinds:['browser_source'],canvas:{width:1920,height:1080}};
 const create={kind:'graphic',scene:'Ensayo',source:'Entrada',value:JSON.stringify(spec)};
 const edited={...create,value:JSON.stringify({...spec,emphasis:'timer'})};
@@ -56,6 +56,7 @@ for (const [width,height] of [[1920,1080],[1080,1920],[300,169],[260,462]]) {
   if(type!=='lower-third') await page.locator('.poster').waitFor();
   await page.waitForFunction(()=>document.getAnimations().every(a=>a.effect.getTiming().iterations===Infinity || a.playState==='finished'));
   assert.equal(await page.locator('h1').textContent(),spec.title);
+  assert.doesNotMatch(await page.locator('body').innerText(),/Black Note Club/);
   const box=await page.locator('.layout').boundingBox();
   assert(box.x>=0 && box.y>=0 && box.x+box.width<=width+1 && box.y+box.height<=height+1,JSON.stringify({width,height,type,box}));
   if(type==='countdown') assert.match(await page.locator('.timer').textContent(),/^0[12]:\d\d$/);

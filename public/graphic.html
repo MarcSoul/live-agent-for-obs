@@ -16,8 +16,6 @@ body[data-style="minimal"]{--accent:#b9e7e0;--ink:#091518;--veil:#133137}
 .layout{position:relative;width:min(100%,158vmin);display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6vmin;animation:enter .65s ease both}
 .layout.no-poster{grid-template-columns:minmax(0,1fr)}
 .copy{min-width:0}
-.eyebrow{display:flex;align-items:center;gap:1.2vmin;font-size:2vmin;font-weight:800;letter-spacing:.2em;text-transform:uppercase;color:var(--accent);margin:0 0 2vmin}
-.eyebrow::before{content:"";width:4vmin;height:.4vmin;background:currentColor}
 h1{font-size:8vmin;line-height:1.01;letter-spacing:-.045em;margin:0;overflow-wrap:anywhere;font-weight:800}
 .subtitle{font-size:3vmin;line-height:1.25;margin:1.6vmin 0 0;overflow-wrap:anywhere;color:#e5dfd9}
 .timer{display:inline-block;margin:3vmin 0 0;font-size:12vmin;font-weight:800;line-height:.9;letter-spacing:-.06em;font-variant-numeric:tabular-nums;color:var(--accent);border-top:1px solid #ffffff45;padding-top:2vmin}
@@ -26,7 +24,7 @@ h1{font-size:8vmin;line-height:1.01;letter-spacing:-.045em;margin:0;overflow-wra
 [data-emphasis="timer"] .timer{font-size:15vmin}
 [hidden]{display:none!important}
 [data-type="lower-third"] .stage{background:transparent;padding:6vmin;place-items:end start}
-[data-type="lower-third"] .stage::before,[data-type="lower-third"] .eyebrow{display:none}
+[data-type="lower-third"] .stage::before{display:none}
 [data-type="lower-third"][data-side="right"] .stage{place-items:end end}
 [data-type="lower-third"] .layout{width:min(72%,95vmin);background:var(--ink);padding:2.5vmin 3vmin;border-left:.7vmin solid var(--accent);box-shadow:0 1vmin 4vmin #0007}
 [data-type="lower-third"] h1{font-size:5.3vmin}
@@ -57,7 +55,6 @@ h1{font-size:8vmin;line-height:1.01;letter-spacing:-.045em;margin:0;overflow-wra
 <main class="stage">
   <article class="layout no-poster">
     <div class="copy">
-      <p class="eyebrow"></p>
       <h1></h1><p class="subtitle" hidden></p><div class="timer" hidden></div>
     </div>
     <img class="poster" hidden alt="">
