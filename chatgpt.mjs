@@ -201,11 +201,29 @@ async function models() {
   return (result.models ?? []).filter(item => item.visibility === 'list' && item.slug);
 }
 
-export async function preferences() {
-  const catalog = await models();
-  if (!catalog.some(item => item.slug === model)) model = catalog[0]?.slug;
-  return {model,reasoning,levels,models:catalog.map(({slug,display_name})=>({slug,label:display_name || slug}))};
+export async function preferences(changes = {}) {
+  let catalog = [];
+  let catalogError;
+  if (changes.reasoning !== undefined && !levels.includes(changes.reasoning))
+    throw new Error('Nivel de razonamiento inválido.');
+  try {
+    catalog = await models();
+    if (!catalog.length) catalogError = 'La cuenta no devolvió modelos disponibles.';
+  } catch (error) {
+    catalogError = error.message;
+  }
+  if (changes.model !== undefined) {
+    if (!catalog.some(item => item.slug === changes.model))
+      return {model,reasoning,levels,models:catalog.map(modelInfo),
+        catalogError:catalogError || 'El modelo elegido no está disponible.'};
+    model = changes.model;
+  }
+  if (catalog.length && !catalog.some(item => item.slug === model)) model = catalog[0].slug;
+  if (changes.reasoning !== undefined) reasoning = changes.reasoning;
+  return {model,reasoning,levels,models:catalog.map(modelInfo),catalogError};
 }
+
+const modelInfo = ({slug,display_name}) => ({slug,label:display_name || slug});
 
 export async function command(text) {
   const [name, value, extra] = text.trim().split(/\s+/);

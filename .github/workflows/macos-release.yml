@@ -21,7 +21,7 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 35
     env:
-      VERSION: 0.9.0
+      VERSION: 0.9.1
       NODE_VERSION: 24.22.3
     steps:
       - uses: actions/checkout@v4
@@ -122,6 +122,7 @@ jobs:
             -f "$RUNNER_TEMP/whisper/samples/jfk.wav" -l en -ng -otxt -of "$RUNNER_TEMP/voice-test"
           grep -qi 'country' "$RUNNER_TEMP/voice-test.txt"
           "$node" tests/controls.mjs
+          "$node" tests/preferences.mjs
           for file in "$payload"/*.mjs; do "$node" --check "$file"; done
           "$node" "$payload/server.mjs" > "$RUNNER_TEMP/live-agent.log" 2>&1 &
           pid=$!

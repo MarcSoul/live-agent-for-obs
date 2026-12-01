@@ -242,7 +242,11 @@ public:
 		credits->setOpenExternalLinks(true);
 		layout->addWidget(credits);
 		QPointer<QComboBox> modelBox(model), reasoningBox(reasoning);
-		QPointer<QLabel> feedback(account);
+		auto *preferencesStatus = new QLabel(settings);
+		preferencesStatus->setWordWrap(true);
+		preferencesStatus->setTextFormat(Qt::PlainText);
+		layout->addWidget(preferencesStatus);
+		QPointer<QLabel> feedback(preferencesStatus);
 		auto updatePrefs = [modelBox, reasoningBox, feedback](const QJsonObject &data, const QString &error) {
 			if (!modelBox || !reasoningBox || !feedback)
 				return;
@@ -253,9 +257,10 @@ public:
 				return;
 			}
 			QSignalBlocker blockModel(modelBox.data()), blockReasoning(reasoningBox.data());
-			modelBox->clear();
 			reasoningBox->clear();
 			const auto catalog = data.value("models").toArray();
+			if (!catalog.isEmpty())
+				modelBox->clear();
 			for (const auto entry : catalog) {
 				const auto item = entry.toObject();
 				modelBox->addItem(item.value("label").toString(), item.value("slug").toString());
@@ -263,17 +268,31 @@ public:
 			const auto levels = data.value("levels").toArray();
 			for (const auto entry : levels)
 				reasoningBox->addItem(entry.toString(), entry.toString());
-			modelBox->setCurrentIndex(modelBox->findData(data.value("model").toString()));
+			const auto activeModel = data.value("model").toString();
+			if (!activeModel.isEmpty() && modelBox->findData(activeModel) < 0)
+				modelBox->addItem(activeModel, activeModel);
+			modelBox->setCurrentIndex(modelBox->findData(activeModel));
 			reasoningBox->setCurrentIndex(reasoningBox->findData(data.value("reasoning").toString()));
 			modelBox->setEnabled(modelBox->count() > 0);
 			reasoningBox->setEnabled(reasoningBox->count() > 0);
+			const auto activeReasoning = data.value("reasoning").toString();
+			const auto notice = data.value("catalogError").toString();
+			feedback->setText(QObject::tr("Modelo activo: %1 · Razonamiento: %2")
+				.arg(activeModel.isEmpty() ? QObject::tr("sin seleccionar") : activeModel, activeReasoning)
+				+ (notice.isEmpty() ? QString{} : "\n" + notice));
 		};
 		auto requestPrefs = [this, modelBox, reasoningBox, updatePrefs](const QJsonObject &payload) {
 			if (!modelBox || !reasoningBox)
 				return;
 			modelBox->setEnabled(false);
 			reasoningBox->setEnabled(false);
-			post("/auth/preferences", payload, updatePrefs);
+			post("/auth/preferences", payload, [this, payload, updatePrefs](const QJsonObject &data, const QString &error) {
+				if (error == QStringLiteral("Ruta inválida.")) {
+					legacyPreferences(payload, updatePrefs);
+					return;
+				}
+				updatePrefs(data, error);
+			});
 		};
 		connect(refresh, &QPushButton::clicked, settings.data(), [requestPrefs] { requestPrefs({}); });
 		connect(model, &QComboBox::activated, settings.data(), [model, requestPrefs](int index) {
@@ -283,7 +302,7 @@ public:
 			requestPrefs({{"reasoning", reasoning->itemData(index).toString()}});
 		});
 		QPointer<QLabel> label(account);
-		auto update = [label, modelBox, reasoningBox, requestPrefs, wasConnected=std::make_shared<bool>(false)](const QJsonObject &data, const QString &error) mutable {
+		auto update = [label, modelBox, reasoningBox, feedback, requestPrefs, wasConnected=std::make_shared<bool>(false)](const QJsonObject &data, const QString &error) mutable {
 			if (!label)
 				return;
 			const bool connected = error.isEmpty() && data.value("connected").toBool();
@@ -294,6 +313,8 @@ public:
 				reasoningBox->clear();
 				modelBox->setEnabled(false);
 				reasoningBox->setEnabled(false);
+				if (feedback)
+					feedback->clear();
 			}
 			*wasConnected = connected;
 			if (!error.isEmpty())
@@ -430,6 +451,53 @@ private:
 	void post(const QString &route, const QJsonObject &body, Result callback)
 	{
 		request(route, "application/json", QJsonDocument(body).toJson(QJsonDocument::Compact), std::move(callback));
+	}
+
+	void legacyPreferences(const QJsonObject &changes, Result callback)
+	{
+		auto command = [this](const QString &text, Result result) {
+			post("/plan", {{"prompt", text}}, std::move(result));
+		};
+		auto refresh = [command, callback] {
+			command("/model", [command, callback](const QJsonObject &catalog, const QString &modelError) {
+				command("/reasoning", [callback, catalog, modelError](const QJsonObject &reasoning, const QString &error) {
+					const QString modelPrefix = "Modelo activo: ";
+					const QString reasoningPrefix = "Razonamiento: ";
+					const auto modelLines = catalog.value("message").toString().split('\n');
+					const auto reasoningLines = reasoning.value("message").toString().split('\n');
+					if (!error.isEmpty() || !reasoningLines.value(0).startsWith(reasoningPrefix)) {
+						callback({}, QObject::tr("Un servicio antiguo de Live Agent ocupa el puerto 47831. Cierra OBS y cualquier ventana de Live Agent iniciada manualmente. Después vuelve a abrir OBS."));
+						return;
+					}
+					QJsonArray models, levels;
+					for (qsizetype i = 1; i < modelLines.size(); ++i) {
+						const auto slug = modelLines[i].section(QStringLiteral(" · "), 0, 0).trimmed();
+						const auto label = modelLines[i].section(QStringLiteral(" · "), 1).trimmed();
+						if (!slug.isEmpty())
+							models.append(QJsonObject{{"slug", slug}, {"label", label.isEmpty() ? slug : label}});
+					}
+					const auto options = reasoningLines.value(1).section(':', 1).split(',', Qt::SkipEmptyParts);
+					for (const auto &option : options)
+						levels.append(option.trimmed());
+					callback({{"models", models}, {"levels", levels},
+						{"model", modelLines.value(0).startsWith(modelPrefix) ? modelLines.value(0).mid(modelPrefix.size()) : QString{}},
+						{"reasoning", reasoningLines.value(0).mid(reasoningPrefix.size())},
+						{"catalogError", modelError.isEmpty() ? QObject::tr("Servicio anterior detectado. Reinicia OBS y cierra las instancias antiguas de Live Agent para usar la versión instalada.") : modelError}}, {});
+				});
+			});
+		};
+		if (changes.isEmpty()) {
+			refresh();
+			return;
+		}
+		const auto model = changes.value("model").toString();
+		const auto text = model.isEmpty() ? "/reasoning " + changes.value("reasoning").toString() : "/model " + model;
+		command(text, [refresh, callback](const QJsonObject &, const QString &error) {
+			if (error.isEmpty())
+				refresh();
+			else
+				callback({}, error);
+		});
 	}
 
 	void append(const QString &line)
