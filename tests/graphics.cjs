@@ -34,6 +34,21 @@ const runtime=page.frameLocator('iframe');
 await runtime.getByRole('button',{name:'42'}).waitFor({timeout:10000});
 assert.equal(await runtime.locator('body').getAttribute('data-isolated'),'1');
 assert.deepEqual(readGraphic(custom.graphicPreview).spec,generated);
+const origin = 'http://127.0.0.1:47831';
+const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP438AAAAQBAYDFKhhdAAAAAElFTkSuQmCC','base64');
+const upload = await fetch(origin+'/graphic-assets',{method:'POST',
+  headers:{origin,'Content-Type':'image/png'},body:png});
+assert.equal(upload.status,201);
+const {url:posterUrl} = await upload.json();
+const posterDesign = {...create,value:JSON.stringify({type:'generated',html:'<img id="attached" src="'+posterUrl+'">'})};
+await page.goto(review([posterDesign],state)[0].graphicPreview);
+const attached = page.frameLocator('iframe').locator('#attached');
+await attached.waitFor();
+assert.equal(await attached.evaluate(img => img.decode().then(()=>img.naturalWidth)),1);
+const [imageRequest,imageArgs] = compile({...create,kind:'image',value:posterUrl},
+  {...state,inputKinds:['image_source']});
+assert.equal(imageRequest,'CreateInput');
+assert.deepEqual(require('node:fs').readFileSync(imageArgs.inputSettings.file),png);
 const dock=await browser.newPage();
 await dock.goto('http://127.0.0.1:47831/');
 await dock.locator('#graphicPreview').evaluate((iframe,url)=>{iframe.src=url;iframe.hidden=false},steps[0].graphicPreview);

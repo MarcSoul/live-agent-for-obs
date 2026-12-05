@@ -41,7 +41,7 @@ async function run(route, data) {
       const upload = await fetch('/graphic-assets',{method:'POST',headers:{'Content-Type':file.type},body:file});
       const asset = await upload.json();
       if (!upload.ok) throw new Error(asset.error);
-      data = {...data,prompt:data.prompt+'\nCartel adjunto: '+asset.url};
+      data = {...data,posterUrl:asset.url};
     }
     let result = await request(route,data);
     if (file) field('poster').value = '';

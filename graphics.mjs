@@ -36,11 +36,43 @@ export async function storePoster(req) {
   return origin+'/graphic-assets/'+key;
 }
 
+export function posterFile(path) {
+  const match = assetPath.exec(path);
+  return match ? join(assetDirectory,match[1]+'.'+match[2]) : null;
+}
+
+export function attachedPosterFile(url) {
+  if (typeof url !== 'string' || !url.startsWith(origin+'/graphic-assets/')) return null;
+  return posterFile(url.slice(origin.length));
+}
+
 export async function loadPoster(path) {
   const match = assetPath.exec(path);
   if (!match) return null;
-  try { return {data:await readFile(join(assetDirectory,match[1]+'.'+match[2])),type:mime[match[2]]}; }
+  try { return {data:await readFile(posterFile(path)),type:mime[match[2]]}; }
   catch (error) { if (error.code === 'ENOENT') return null; throw error; }
+}
+
+export const posterDataUrl = ({data,type}) => 'data:'+type+';base64,'+data.toString('base64');
+
+export async function embedPosters(spec) {
+  const fields = ['html','css','js'];
+  const links = new Set(fields.flatMap(field => spec[field].match(
+    /http:\/\/127\.0\.0\.1:47831\/graphic-assets\/[a-f0-9]{64}\.(?:png|jpg|webp)\b/g) ?? []));
+  const embedded = {...spec};
+  let embeddedBytes = 0;
+  for (const url of links) {
+    const asset = await loadPoster(url.slice(origin.length));
+    if (!asset) throw new Error('No se encuentra un cartel usado por este grafismo.');
+    const dataUrl = posterDataUrl(asset);
+    for (const field of fields) {
+      const parts = embedded[field].split(url);
+      embeddedBytes += (parts.length - 1) * dataUrl.length;
+      if (embeddedBytes > 24 * 1024 * 1024) throw new Error('El grafismo supera el límite de imágenes incrustadas.');
+      embedded[field] = parts.join(dataUrl);
+    }
+  }
+  return embedded;
 }
 
 const types = ['countdown', 'waiting', 'lower-third', 'custom'];

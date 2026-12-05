@@ -1,5 +1,5 @@
 import {compileControl,verifyControl} from './controls.mjs';
-import {graphicSpec,graphicUrl,readGraphic} from './graphics.mjs';
+import {graphicSpec,graphicUrl,readGraphic,attachedPosterFile} from './graphics.mjs';
 export const kinds = ['scene','add','text','color','image','move','scale','fit','visibility','preview','graphic','restore-graphic','obs-control'];
 const fail = message => { throw new Error(message); };
 const contains = (items, name) => items.some(item => item.sourceName === name || contains(item.children ?? [],name));
@@ -47,9 +47,10 @@ export function compile(action,state) {
     const absoluteImage = process.platform === 'darwin'
       ? /^\/(?!\/).+\.(png|jpe?g|webp|bmp|gif)$/i
       : /^[a-z]:[\\/].+\.(png|jpe?g|webp|bmp|gif)$/i;
-    if (typeof value !== 'string' || !absoluteImage.test(value))
+    const attachedFile = attachedPosterFile(value);
+    if (!attachedFile && (typeof value !== 'string' || !absoluteImage.test(value)))
       fail('Indica la ruta local completa de la imagen.');
-    return ['CreateInput',{...args,inputName:source,inputKind:'image_source',inputSettings:{file:value},sceneItemEnabled:true}];
+    return ['CreateInput',{...args,inputName:source,inputKind:'image_source',inputSettings:{file:attachedFile ?? value},sceneItemEnabled:true}];
   }
   if (kind === 'text' || kind === 'color') {
     const supported = kind === 'text' ? /^(text_gdiplus|text_ft2_source)(?:_v\d+)?$/ : /^color_source(?:_v\d+)?$/;

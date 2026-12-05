@@ -573,7 +573,7 @@ private:
 				return;
 			}
 			poster.clear();
-			plan(text + "\nCartel adjunto: " + data.value("url").toString());
+			plan(text, false, data.value("url").toString());
 		});
 	}
 
@@ -658,9 +658,12 @@ private:
 		plan(text, true);
 	}
 
-	void plan(const QString &text, bool spoken = false)
+	void plan(const QString &text, bool spoken = false, const QString &posterUrl = {})
 	{
-		post("/plan", {{"password", password}, {"prompt", text}, {"spoken", spoken}, {"inspectPreview", "auto"}}, [this, text](const QJsonObject &data, const QString &error) {
+		QJsonObject payload{{"password", password}, {"prompt", text}, {"spoken", spoken}, {"inspectPreview", "auto"}};
+		if (!posterUrl.isEmpty())
+			payload.insert("posterUrl", posterUrl);
+		post("/plan", payload, [this, text](const QJsonObject &data, const QString &error) {
 			if (!error.isEmpty()) {
 				done(error);
 				return;

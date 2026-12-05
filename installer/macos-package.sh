@@ -7,7 +7,7 @@ if [[ $# != 2 ]]; then
 fi
 input=$1
 output="$(cd "$(dirname "$2")" && pwd)/$(basename "$2")"
-version=1.0.0
+version=1.0.1
 app_identity=${APP_IDENTITY:-}
 installer_identity=${INSTALLER_IDENTITY:-}
 if [[ -n "$app_identity" && -z "$installer_identity" || -z "$app_identity" && -n "$installer_identity" ]]; then

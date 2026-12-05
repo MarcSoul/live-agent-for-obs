@@ -1,3 +1,5 @@
+Live Agent 1.0.1 corrige la inserción de carteles adjuntos en Windows y macOS. El cartel se usa directamente como imagen o dentro de un grafismo de navegador.
+
 Live Agent 1.0 amplía el campo de escritura a dos líneas. Pulsa Intro para enviar o Mayús + Intro para añadir una línea.
 
 Live Agent 0.9.2 elimina los textos promocionales predefinidos de los grafismos y limita la reutilización de textos a las órdenes de edición. Incluye la corrección de los selectores de modelo y razonamiento.
