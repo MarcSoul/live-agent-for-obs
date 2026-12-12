@@ -9,8 +9,6 @@
 <h1>Live Agent</h1>
 <label>Contraseña WebSocket de OBS<input id="password" type="password" autocomplete="off"></label>
 <button id="inventory">Leer escenas</button>
-<button id="login">Continuar con ChatGPT</button><button id="logout" hidden>Desconectar</button>
-<p id="account" role="status"></p>
 <pre id="chat" aria-live="polite"></pre>
 <label>Orden o consulta<textarea id="prompt" rows="3" placeholder="Pon la escena Entrevista en previo"></textarea></label>
 <label>Cartel opcional<input id="poster" type="file" accept="image/png,image/jpeg,image/webp"></label>
@@ -74,8 +72,6 @@ async function run(route, data) {
     field('status').textContent = error.message;
   } finally {
     busy = false;
-    field('login').disabled = false;
-    field('logout').disabled = false;
     field('inventory').disabled = false;
     field('plan').disabled = false;
     field('inspect').disabled = false;
@@ -97,30 +93,10 @@ field('inspect').onclick = () => run('plan', {
   inspectPreview:true
 });
 field('apply').onclick = () => planId && run('apply',{id:planId});
-async function auth(route) {
-  const response = await fetch('/auth/'+route,{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
-  const state = await response.json();
-  if (response.ok) {
-    field('login').hidden = state.connected;
-    field('logout').hidden = !state.connected;
-  }
-  field('account').textContent = state.error ?? (state.connected ? 'ChatGPT: '+state.account :
-    state.pending ? 'Autoriza la cuenta en el navegador y vuelve a OBS.' : 'ChatGPT sin conectar');
-}
-field('login').onclick = () => auth('start').catch(showError);
-field('logout').onclick = async () => {
-  planId = undefined;
-  field('apply').disabled = true;
-  field('chat').textContent = '';
-  await auth('logout').catch(showError);
-};
-function showError(error) {field('account').textContent = error.message;}
 field('prompt').onkeydown = event => {
   if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
     event.preventDefault();
     field('plan').click();
   }
 };
-auth('status').catch(showError);
-setInterval(() => auth('status').catch(showError),2500);
 </script>

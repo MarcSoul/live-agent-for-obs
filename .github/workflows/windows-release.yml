@@ -7,17 +7,16 @@ on:
       - installer/**
   workflow_dispatch:
 permissions:
-  contents: write
+  contents: read
 concurrency:
-  group: windows-installer-1.0.1
+  group: windows-installer-2.0.0
   cancel-in-progress: false
 jobs:
   release:
     runs-on: windows-2022
     env:
-      VERSION: 1.0.1
+      VERSION: 2.0.0
       NODE_VERSION: 24.22.3
-      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
       - name: Stage app and verify bundled Node
@@ -36,7 +35,7 @@ jobs:
           $node = "$env:RUNNER_TEMP/node/node-v$env:NODE_VERSION-win-x64"
           Copy-Item "$node/node.exe" "$runtime/node.exe"
           Copy-Item "$node/LICENSE" "$runtime/LICENSE.txt"
-          Copy-Item controls.mjs, graphics.mjs, actions.mjs, server.mjs, obs.mjs, chatgpt.mjs, start-windows.cmd, README.md -Destination installer/payload/
+          Copy-Item *.mjs, start-windows.cmd, README.md -Destination installer/payload/
           Copy-Item public, docs -Destination installer/payload/ -Recurse
           foreach ($file in Get-ChildItem installer/payload/*.mjs) {
             & "$runtime/node.exe" --check $file.FullName
@@ -95,6 +94,15 @@ jobs:
           $spec | ConvertTo-Json -Depth 20 | Set-Content $specPath
           $cmake = "$template/CMakeLists.txt"
           (Get-Content $cmake -Raw).Replace('Widgets Core)', 'Widgets Core Network REQUIRED)').Replace('Qt6::Core Qt6::Widgets)', 'Qt6::Core Qt6::Widgets Qt6::Network)').Replace('src/plugin-main.c','src/live-agent.cpp') | Set-Content $cmake
+          Copy-Item native/browser-transition.c "$template/src/"
+          Copy-Item native/vendor "$template/src/" -Recurse
+          @'
+          add_library(live-agent-transition MODULE src/browser-transition.c)
+          target_compile_features(live-agent-transition PRIVATE c_std_17)
+          target_compile_options(live-agent-transition PRIVATE /experimental:c11atomics /utf-8)
+          target_include_directories(live-agent-transition PRIVATE src)
+          target_link_libraries(live-agent-transition PRIVATE OBS::libobs OBS::obs-frontend-api)
+          '@ | Add-Content $cmake
           Push-Location $template
           try {
             cmake --preset windows-x64 -DENABLE_FRONTEND_API=ON -DENABLE_QT=ON
@@ -105,6 +113,9 @@ jobs:
           $dll = Get-ChildItem "$template/build_x64" -Filter live-agent.dll -Recurse | Select-Object -First 1
           if (-not $dll) { throw "Native dock DLL missing" }
           Copy-Item $dll.FullName installer/live-agent.dll
+          $transition = Get-ChildItem "$template/build_x64" -Filter live-agent-transition.dll -Recurse | Select-Object -First 1
+          if (-not $transition) { throw "Transition DLL missing" }
+          Copy-Item $transition.FullName installer/live-agent-transition.dll
       - name: Build installer
         shell: pwsh
         run: |
@@ -130,12 +141,8 @@ jobs:
           } finally {
             Stop-Process -Id $server.Id -ErrorAction SilentlyContinue
           }
-      - name: Publish release
-        shell: pwsh
-        run: |
-          $setup = Get-ChildItem dist/*Setup.exe
-          $hashFile = "$($setup.FullName).sha256"
-          "$((Get-FileHash $setup.FullName).Hash.ToLowerInvariant())  $($setup.Name)" | Set-Content $hashFile -Encoding ascii
-          gh release create "v$env:VERSION" $setup.FullName $hashFile --target "$env:GITHUB_SHA" --latest --title "Live Agent $env:VERSION" --notes-file installer/release-notes.md
-          if ($LASTEXITCODE -ne 0) { throw "GitHub release failed" }
-
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Live-Agent-Windows-x64
+          path: dist/*Setup.exe
+          if-no-files-found: error

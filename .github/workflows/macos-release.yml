@@ -22,7 +22,7 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 35
     env:
-      VERSION: 1.0.1
+      VERSION: 2.0.0
       NODE_VERSION: 24.22.3
     steps:
       - uses: actions/checkout@v4
@@ -33,7 +33,8 @@ jobs:
           git clone https://github.com/obsproject/obs-plugintemplate.git "$template"
           git -C "$template" checkout 3e7d7ac3b5342cd7d9b88890b9c70b472d1520fc
           cp native/plugin.cpp "$template/src/live-agent.cpp"
-          cp native/voice.hpp "$template/src/voice.hpp"
+          cp native/voice.hpp native/browser-transition.c "$template/src/"
+          cp -R native/vendor "$template/src/"
           mkdir -p "$template/data/locale"
           cp native/en-US.ini "$template/data/locale/en-US.ini"
           python3 - "$template" "$VERSION" <<'PY'
@@ -51,7 +52,7 @@ jobs:
           cmake = root / "CMakeLists.txt"
           source = cmake.read_text().replace("Widgets Core)", "Widgets Core Network REQUIRED)")
           source = source.replace("Qt6::Core Qt6::Widgets)", "Qt6::Core Qt6::Widgets Qt6::Network)")
-          source = source.replace("src/plugin-main.c)", 'src/live-agent.cpp)\ntarget_link_libraries(${CMAKE_PROJECT_NAME} PRIVATE "-framework Security" "-framework CoreFoundation")')
+          source = source.replace("src/plugin-main.c)", 'src/live-agent.cpp src/browser-transition.c)\ntarget_link_libraries(${CMAKE_PROJECT_NAME} PRIVATE "-framework Security" "-framework CoreFoundation")')
           cmake.write_text(source)
           PY
           cd "$template"
@@ -102,7 +103,7 @@ jobs:
           (cd "$payload/voice"; echo '422f1ae452ade6f30a004d7e5c6a43195e4433bc370bf23fac9cc591f01a8898  ggml-base-q5_1.bin' | shasum -a 256 -c -)
           cp "$whisper/LICENSE" "$payload/voice/Whisper-LICENSE.txt"
           cp "$deps/node-v$NODE_VERSION-darwin-arm64/LICENSE" "$payload/Node-LICENSE.txt"
-          cp controls.mjs actions.mjs chatgpt.mjs graphics.mjs obs.mjs server.mjs "$payload/"
+          cp agent.mjs remote.mjs qrcode.mjs ptz.mjs transitions.mjs controls.mjs actions.mjs chatgpt.mjs graphics.mjs obs.mjs server.mjs "$payload/"
           cp -R public "$payload/"
           for binary in live-agent node live-agent-keychain whisper-cli; do
             lipo "$bin/$binary" -verify_arch arm64 x86_64

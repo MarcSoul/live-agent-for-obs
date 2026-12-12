@@ -1,0 +1,48 @@
+<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Live Agent</title>
+<style>*{box-sizing:border-box}body{margin:0;background:#11151b;color:#edf0f2;font:17px system-ui;height:100dvh;display:flex;flex-direction:column;max-width:44rem;margin-inline:auto}header,footer{padding:1rem}header{font-weight:700;border-bottom:1px solid #343943}main{overflow:auto;flex:1;padding:1rem}main p{width:fit-content;max-width:90%;padding:.75rem 1rem;border-radius:1rem;background:#252d37;white-space:pre-wrap;overflow-wrap:anywhere}.user{margin-left:auto;background:#254437}footer{padding-bottom:max(1rem,env(safe-area-inset-bottom))}label{display:flex;gap:.45rem}textarea,button{font:inherit;border:0;border-radius:.7rem;padding:.7rem}textarea{flex:1;min-width:0;background:#252d37;color:white}button{background:#ffda4b;color:#181818;font-weight:600;min-height:44px}#voice{width:100%;margin-top:.5rem;touch-action:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}#status{font-size:.85rem;color:#c8cbd0}</style>
+<header>Live Agent</header><main id="chat" role="log" aria-live="polite"></main><footer><div id="status" role="status"></div><label><textarea rows="2" id="prompt" aria-label="Orden" placeholder="Escribe una orden…"></textarea><button id="send">Enviar</button></label><button id="voice">Mantener para hablar</button></footer>
+<script>
+const el=id=>document.getElementById(id);
+const key=location.hash.slice(1)||sessionStorage.getItem('pairing')||'';
+if(location.hash){history.replaceState(null,'',location.pathname);sessionStorage.setItem('pairing',key);}
+function message(text,who){const p=document.createElement('p');p.className=who;p.textContent=text;el('chat').append(p);p.scrollIntoView({block:'end'});}
+if(!key)message('Abre el enlace de la configuración de Live Agent en OBS.','reply');
+let busy=false,press;
+async function submit(data,type){
+ if(busy||!key||(typeof data==='string'&&!data.trim()))return;
+ if(typeof data==='string'){message(data,'user');el('prompt').value='';}
+ busy=true;el('voice').disabled=el('send').disabled=true;el('status').textContent='Procesando…';
+ try{const r=await fetch('/command',{method:'POST',headers:{'Content-Type':type,Authorization:'Bearer '+key},body:data});const response=await r.text();if(type==='application/octet-stream' && r.ok && response.includes('\n')){const i=response.indexOf('\n');message(response.slice(0,i),'user');message(response.slice(i+1),'reply');}else message(response,'reply');el('status').textContent='';}catch(e){el('status').textContent=e.message;}finally{busy=false;el('voice').disabled=el('send').disabled=false;}
+}
+el('send').onclick=()=>submit(el('prompt').value,'text/plain');
+function finish(send){
+ const p=press;if(!p)return;press=null;clearTimeout(p.timer);p.stream?.getTracks().forEach(t=>t.stop());p.node?.disconnect();p.ctx?.close().catch(()=>{});
+ if(send && p.samples.length){const pcm=new Int16Array(p.samples.length);pcm.set(p.samples);submit(pcm.buffer,'application/octet-stream');}
+ else el('status').textContent='Grabación cancelada.';
+}
+const voice=el('voice');
+for(const event of ['touchstart','contextmenu','selectstart','dragstart']){
+ voice.addEventListener(event,e=>e.preventDefault(),{passive:false});
+}
+voice.onpointerdown=async e=>{
+ if(press||busy||!key||!e.isPrimary||e.button!==0)return;
+ e.preventDefault();
+ voice.setPointerCapture(e.pointerId);
+ const p=press={samples:[],pointerId:e.pointerId};
+ try{p.ctx=new AudioContext({sampleRate:16000});await p.ctx.resume();
+ if(press!==p)return;
+ const stream=await navigator.mediaDevices.getUserMedia({audio:true});
+ if(press!==p){stream.getTracks().forEach(t=>t.stop());return;}
+ p.stream=stream;const src=p.ctx.createMediaStreamSource(stream);p.node=p.ctx.createScriptProcessor(2048,1,1);
+ p.node.onaudioprocess=e=>{for(const n of e.inputBuffer.getChannelData(0)){if(p.samples.length>=480000)break;p.samples.push(Math.round(Math.max(-1,Math.min(1,n))*32767));}};
+ src.connect(p.node);p.node.connect(p.ctx.destination);el('status').textContent='Escuchando… suelta para enviar.';p.timer=setTimeout(()=>finish(true),30000);
+ }catch(e){if(press===p){finish(false);el('status').textContent='Micrófono: '+e.message;}}
+};
+voice.onpointerup=e=>{
+ if(e.pointerId===press?.pointerId)finish(true);
+};
+voice.onpointercancel=voice.onlostpointercapture=e=>{
+ if(e.pointerId===press?.pointerId)finish(false);
+};
+window.onpagehide=()=>finish(false);
+</script></html>

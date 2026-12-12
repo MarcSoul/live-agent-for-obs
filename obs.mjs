@@ -1,3 +1,6 @@
+import {ui} from './i18n.mjs';
+import {cameras} from './ptz.mjs';
+import {transitionState} from './transitions.mjs';
 import {controlState} from './controls.mjs';
 import {readGraphic} from './graphics.mjs';
 import { createHash, randomUUID } from 'node:crypto';
@@ -10,10 +13,10 @@ export async function connect(password) {
   let ready;
   let fail;
   const identified = new Promise((resolve, reject) => { ready = resolve; fail = reject; });
-  const timer = setTimeout(() => { fail(new Error('OBS no responde en el puerto 4455')); socket.close(); }, 5000);
-  socket.addEventListener('error', () => fail(new Error('Activa el servidor WebSocket de OBS en Herramientas.')));
+  const timer = setTimeout(() => { fail(new Error(ui('OBS no responde en el puerto 4455','OBS is not responding on port 4455'))); socket.close(); }, 5000);
+  socket.addEventListener('error', () => fail(new Error(ui('Activa el servidor WebSocket de OBS en Herramientas.','Enable the OBS WebSocket server under Tools.'))));
   socket.addEventListener('close', () => {
-    const error = new Error('OBS cerró la conexión. Comprueba la contraseña y el servidor WebSocket.');
+    const error = new Error(ui('OBS cerró la conexión. Comprueba la contraseña y el servidor WebSocket.','OBS closed the connection. Check your password and WebSocket server.'));
     fail(error);
     for (const finish of pending.values()) finish(null, error);
   });
@@ -41,7 +44,7 @@ export async function connect(password) {
           else resolve(response.responseData ?? {});
         };
         const waitMs = /^(Create|Set|Press|Start|Stop)|Screenshot$/.test(requestType) ? 15000 : 5000;
-        const timeout = setTimeout(() => finish(null, new Error('OBS no respondió a '+requestType+' en '+waitMs/1000+' s. Si era un cambio, comprueba si OBS llegó a aplicarlo.')),waitMs);
+        const timeout = setTimeout(() => finish(null, new Error(ui('OBS no respondió a ','OBS did not respond to ')+requestType+ui(' en ',' in ')+waitMs/1000+ui(' s. Si era un cambio, comprueba si OBS llegó a aplicarlo.',' s. Check whether OBS applied the change.'))),waitMs);
         pending.set(requestId, finish);
         try { socket.send(JSON.stringify({op: 6, d: {requestType, requestId, requestData}})); }
         catch (error) { finish(null, error); }
@@ -69,7 +72,7 @@ export async function inventory(obs) {
     const settings = plain === 'browser_source' ? await obs.request('GetInputSettings',{inputName:input.inputName}) : null;
     return {...input,inputKindUnversioned:plain,graphic:settings ? readGraphic(settings.inputSettings.url) : null};
   }));
-  const control = await controlState(obs,version.availableRequests);
-  return {video,control,collections:collection.sceneCollections,collection:collection.currentSceneCollectionName,program:list.currentProgramSceneName,preview:list.currentPreviewSceneName,
+  const [control,browserTransitions] = await Promise.all([controlState(obs,version.availableRequests),transitionState(obs,version.availableRequests)]);
+  return {cameras:version.availableRequests.includes("CallVendorRequest") ? await cameras(obs) : [],video,control,browserTransitions,collections:collection.sceneCollections,collection:collection.currentSceneCollectionName,program:list.currentProgramSceneName,preview:list.currentPreviewSceneName,
     studio:mode.studioModeEnabled,scenes,inputKinds:inputKinds.inputKinds,inputs:sources,canvas:{width:video.baseWidth,height:video.baseHeight}};
 }

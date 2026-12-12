@@ -3,3 +3,7 @@
 .env.*
 build/
 node_modules/
+
+dist/
+installer/payload/
+installer/*.dll

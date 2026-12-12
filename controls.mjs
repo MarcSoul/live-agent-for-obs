@@ -1,3 +1,4 @@
+import {ui} from './i18n.mjs';
 const integer = (min,max) => value => Number.isInteger(value) && value >= min && value <= max;
 const number = (min,max) => value => Number.isFinite(value) && value >= min && value <= max;
 const bool = value => typeof value === 'boolean';
@@ -64,34 +65,34 @@ export async function controlState(obs, requests) {
 
 export function compileControl(value,state) {
   let operation;
-  try { operation = JSON.parse(value); } catch { throw new Error('La orden de ajustes no es válida.'); }
+  try { operation = JSON.parse(value); } catch { throw new Error(ui('La orden de ajustes no es válida.','Invalid settings command.')); }
   const {request,args} = operation ?? {};
   const rule = Object.hasOwn(controls,request) ? controls[request] : null;
-  if (!rule || !state.control?.requests.includes(request)) throw new Error('Esta operación de OBS no está disponible.');
+  if (!rule || !state.control?.requests.includes(request)) throw new Error(ui('Esta operación de OBS no está disponible.','This OBS operation is unavailable.'));
   if (!args || typeof args !== 'object' || Array.isArray(args) ||
       Object.entries(args).some(([key,value])=>!Object.hasOwn(rule.fields,key) || !rule.fields[key](value)))
-    throw new Error('Parámetros inválidos para '+request+'.');
+    throw new Error(ui('Parámetros inválidos para ','Invalid parameters for ')+request+'.');
   if (rule.pairs) {
     if (!Object.keys(args).length || rule.pairs.some(([a,b])=>Object.hasOwn(args,a) !== Object.hasOwn(args,b)))
-      throw new Error('Las dimensiones y los FPS necesitan ambos valores del par.');
+      throw new Error(ui('Las dimensiones y los FPS necesitan ambos valores del par.','Dimensions and FPS require both values in each pair.'));
   } else if (Object.keys(args).length !== Object.keys(rule.fields).length) {
-    throw new Error('Faltan parámetros para '+request+'.');
+    throw new Error(ui('Faltan parámetros para ','Missing parameters for ')+request+'.');
   }
   if (rule.idle && Object.values(state.control.outputs).some(active=>active === true))
-    throw new Error('Detén las salidas activas de OBS antes de cambiar este ajuste.');
+    throw new Error(ui('Detén las salidas activas de OBS antes de cambiar este ajuste.','Stop active OBS outputs before changing this setting.'));
   if (rule.simple && state.control.outputMode !== 'Simple')
-    throw new Error('El ajuste de bitrate está disponible en modo de salida Sencillo.');
+    throw new Error(ui('El ajuste de bitrate está disponible en modo de salida Sencillo.','Bitrate control requires Simple output mode.'));
   if (request === 'SetProfileParameter') {
     const bitrate = Number(args.parameterValue);
     if (args.parameterName === 'VBitrate' ? bitrate < 50 || bitrate > 300000 : bitrate < 32 || bitrate > 320)
-      throw new Error('Bitrate fuera de rango.');
+      throw new Error(ui('Bitrate fuera de rango.','Bitrate out of range.'));
   }
   if (args.profileName && !state.control.profiles.includes(args.profileName) ||
       args.sceneCollectionName && !state.collections.includes(args.sceneCollectionName) ||
       args.sceneName && !state.scenes.some(scene=>scene.sceneName === args.sceneName) ||
       args.transitionName && !state.control.transitions.includes(args.transitionName) ||
       args.inputName && !state.inputs.some(input=>input.inputName === args.inputName))
-    throw new Error('El elemento indicado no existe en OBS.');
+    throw new Error(ui('El elemento indicado no existe en OBS.','Item not found in OBS.'));
   return [request,args];
 }
 

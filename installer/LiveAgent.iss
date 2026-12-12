@@ -1,5 +1,5 @@
 #ifndef AppVersion
-  #define AppVersion "0.5.0"
+  #define AppVersion "2.0.0"
 #endif
 
 [Setup]
@@ -27,6 +27,8 @@ Source: "payload\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs creat
 
 Source: "live-agent.dll"; DestDir: "{commonappdata}\obs-studio\plugins\live-agent\bin\64bit"; Flags: ignoreversion
 Source: "..\native\en-US.ini"; DestDir: "{commonappdata}\obs-studio\plugins\live-agent\data\locale"; Flags: ignoreversion
+
+Source: "live-agent-transition.dll"; DestDir: "{commonappdata}\obs-studio\plugins\live-agent-transition\bin\64bit"; Flags: ignoreversion
 
 [Registry]
 Root: HKLM; Subkey: "Software\MarcSoul\LiveAgent"; ValueType: string; ValueName: "InstallDir"; ValueData: "{app}"; Flags: uninsdeletekey

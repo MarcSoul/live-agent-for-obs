@@ -1,3 +1,4 @@
+import {ui} from './i18n.mjs';
 import {inflateRawSync} from 'node:zlib';
 import {Script} from 'node:vm';
 import {createHash,randomUUID} from 'node:crypto';
@@ -21,14 +22,14 @@ export async function storePoster(req) {
   let size = 0;
   for await (const chunk of req) {
     size += chunk.length;
-    if (size > 8*1024*1024) throw new Error('El cartel supera 8 MB.');
+    if (size > 8*1024*1024) throw new Error(ui('El cartel supera 8 MB.','Poster exceeds 8 MB.'));
     chunks.push(chunk);
   }
   const data = Buffer.concat(chunks);
   const ext = data.subarray(0,8).equals(Buffer.from('89504e470d0a1a0a','hex')) ? 'png' :
     data.subarray(0,3).equals(Buffer.from('ffd8ff','hex')) ? 'jpg' :
     data.toString('ascii',0,4) === 'RIFF' && data.toString('ascii',8,12) === 'WEBP' ? 'webp' : undefined;
-  if (!ext || req.headers['content-type'] !== mime[ext]) throw new Error('Selecciona un cartel PNG, JPEG o WebP válido.');
+  if (!ext || req.headers['content-type'] !== mime[ext]) throw new Error(ui('Selecciona un cartel PNG, JPEG o WebP válido.','Select a valid PNG, JPEG or WebP poster.'));
   const key = createHash('sha256').update(data).digest('hex')+'.'+ext;
   await mkdir(assetDirectory,{recursive:true});
   try { await writeFile(join(assetDirectory,key),data,{flag:'wx'}); }
@@ -63,12 +64,12 @@ export async function embedPosters(spec) {
   let embeddedBytes = 0;
   for (const url of links) {
     const asset = await loadPoster(url.slice(origin.length));
-    if (!asset) throw new Error('No se encuentra un cartel usado por este grafismo.');
+    if (!asset) throw new Error(ui('No se encuentra un cartel usado por este grafismo.','A poster used by this graphic is missing.'));
     const dataUrl = posterDataUrl(asset);
     for (const field of fields) {
       const parts = embedded[field].split(url);
       embeddedBytes += (parts.length - 1) * dataUrl.length;
-      if (embeddedBytes > 24 * 1024 * 1024) throw new Error('El grafismo supera el límite de imágenes incrustadas.');
+      if (embeddedBytes > 24 * 1024 * 1024) throw new Error(ui('El grafismo supera el límite de imágenes incrustadas.','This graphic exceeds the embedded image limit.'));
       embedded[field] = parts.join(dataUrl);
     }
   }
@@ -80,9 +81,9 @@ const number = (value, fallback, min, max) => Number.isFinite(value) ? Math.max(
 const color = (value, fallback) => typeof value === 'string' && /^(#[0-9a-f]{6}([0-9a-f]{2})?|transparent)$/i.test(value) ? value : fallback;
 
 function layers(input) {
-  if (!Array.isArray(input) || !input.length || input.length > 32) throw new Error('El diseño libre admite entre 1 y 32 capas.');
+  if (!Array.isArray(input) || !input.length || input.length > 32) throw new Error(ui('El diseño libre admite entre 1 y 32 capas.','Freeform designs support 1 to 32 layers.'));
   return input.map(layer => {
-    if (!layer || !['text','timer','image','rect','circle','line'].includes(layer.kind)) throw new Error('Tipo de capa no admitido.');
+    if (!layer || !['text','timer','image','rect','circle','line'].includes(layer.kind)) throw new Error(ui('Tipo de capa no admitido.','Unsupported layer type.'));
     return {
       kind:layer.kind,x:number(layer.x,50,0,100),y:number(layer.y,50,0,100),
       width:number(layer.width,40,.5,100),height:number(layer.height,15,.5,100),
@@ -101,21 +102,21 @@ export function graphicSpec(raw) {
   if (input?.type === 'generated') {
     const {html,css='',js=''} = input;
     if (typeof html !== 'string' || !html.trim() || typeof css !== 'string' || typeof js !== 'string' ||
-        Buffer.byteLength(html+css+js) > 24000) throw new Error('El recurso generado está vacío o supera 24 KB.');
-    try { new Script(js); } catch { throw new Error('El JavaScript generado tiene un error de sintaxis; pide que lo regenere.'); }
+        Buffer.byteLength(html+css+js) > 24000) throw new Error(ui('El recurso generado está vacío o supera 24 KB.','Generated asset is empty or exceeds 24 KB.'));
+    try { new Script(js); } catch { throw new Error(ui('El JavaScript generado tiene un error de sintaxis; pide que lo regenere.','Generated JavaScript has a syntax error. Request a new design.')); }
     return {type:'generated',html,css,js};
   }
-  if (!input || !types.includes(input.type) || !styles.includes(input.style)) throw new Error('Tipo o estilo de grafismo inválido.');
+  if (!input || !types.includes(input.type) || !styles.includes(input.style)) throw new Error(ui('Tipo o estilo de grafismo inválido.','Invalid graphic type or style.'));
   const title = typeof input.title === 'string' ? input.title.trim() : '';
   const subtitle = typeof input.subtitle === 'string' ? input.subtitle.trim() : '';
-  if ((!['countdown','custom'].includes(input.type) && !title) || title.length > 120 || subtitle.length > 160) throw new Error('El grafismo necesita un título de hasta 120 caracteres y un subtítulo de hasta 160.');
+  if ((!['countdown','custom'].includes(input.type) && !title) || title.length > 120 || subtitle.length > 160) throw new Error(ui('El grafismo necesita un título de hasta 120 caracteres y un subtítulo de hasta 160.','Use up to 120 characters for the title and 160 for the subtitle.'));
   const seconds = ['countdown','custom'].includes(input.type) ? input.seconds ?? 120 : 0;
-  if (!Number.isInteger(seconds) || seconds < 0 || seconds > 3600) throw new Error('La cuenta atrás admite entre 0 y 3600 segundos.');
+  if (!Number.isInteger(seconds) || seconds < 0 || seconds > 3600) throw new Error(ui('La cuenta atrás admite entre 0 y 3600 segundos.','Countdown must be between 0 and 3600 seconds.'));
   let poster = '';
   if (input.poster) {
     const url = new URL(input.poster);
     if ((url.protocol !== 'https:' && !(url.origin === origin && assetPath.test(url.pathname) && !url.search && !url.hash)) || url.username || url.password || url.href.length > 1500)
-      throw new Error('Adjunta el cartel o usa una URL HTTPS pública de imagen.');
+      throw new Error(ui('Adjunta el cartel o usa una URL HTTPS pública de imagen.','Attach a poster or use a public HTTPS image URL.'));
     poster = url.href;
   }
   return {type:input.type,style:input.style,title,subtitle,seconds,poster,
@@ -140,7 +141,7 @@ function storeDesign(spec) {
 }
 
 const decode = data => {
-  if (typeof data !== 'string' || data.length > 40000) throw new Error('Recurso inválido.');
+  if (typeof data !== 'string' || data.length > 40000) throw new Error(ui('Recurso inválido.','Invalid asset.'));
   if (/^id\.[a-f0-9]{64}$/.test(data))
     return graphicSpec(JSON.parse(readFileSync(join(designDirectory,data.slice(3)+'.json'),'utf8')));
   const bytes = data.startsWith('z.')

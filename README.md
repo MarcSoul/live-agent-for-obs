@@ -1,10 +1,26 @@
 # Live Agent
 
-Live Agent 1.0 para **Windows** y **macOS**. Panel acoplable para crear y preparar escenas, añadir cámaras y audio ya configurados, dar de alta rótulos, fondos de color e imágenes y editar su posición, escala y visibilidad.
+Live Agent 2.0 para **Windows** y **macOS**. Panel acoplable para crear y preparar escenas, añadir cámaras y audio ya configurados, dar de alta rótulos, fondos de color e imágenes y editar su posición, escala y visibilidad.
 
-## Órdenes de voz (0.9.0)
+## Memoria, agenda y ayuda
 
-En **Herramientas → Live Agent: conexión**, selecciona una fuente de audio de OBS y
+El chat conserva hasta ocho intercambios recientes por cuenta y colección, incluidos los pasos verificados y las incidencias. Puedes pedir «Recuerda que en esta colección Cámara 2 es el plano general». Las notas locales se guardan en USER.md y MEMORY.md. Usa `/memoria` para leerlas y `/memoria coleccion =texto` o `/memoria usuario =texto` para reemplazarlas. Deja vacío el texto para borrar las notas de ese ámbito.
+
+Programa una orden por voz o texto, o usa `/programar 1,3,5 19:00 | silencia el micrófono Locución`. Los días van del 1 (lunes) al 7 (domingo). También se admite `diario 19:00` o una fecha local como `2027-01-15 19:00`. Usa `/agenda` y `/agenda borrar ID` para consultar los resultados o cancelar una tarea. OBS debe estar abierto con la cuenta, el perfil y la colección correspondientes y WebSocket disponible. Una tarea omitida mientras OBS está cerrado no se dispara al volver a abrir. El disparo tiene precisión de minuto. El agente relee OBS y ejecuta los pasos guardados sin consultar al modelo a la hora del disparo.
+
+Al arrancar OBS, el panel comprueba si hay una versión estable más reciente en GitHub. En Herramientas → Live Agent: configuración → Ayuda puedes abrir el tutorial de YouTube. Para cambiar el vídeo, actualiza el campo `url` de `public/tutorial.json` en la rama `main`. El plugin conserva el último enlace válido y consulta cambios al abrir la ayuda, como máximo una vez por hora después de una consulta correcta.
+
+## Control desde el móvil
+
+En **Herramientas → Live Agent: configuración**, activa el mando para la dirección de tu red local. Escanea el QR con el teléfono conectado a la misma LAN. Escribe una orden o mantén pulsado el micrófono y suelta para enviarla. El acceso a ChatGPT se configura en el ordenador.
+
+## Transiciones y cámaras PTZ
+
+Añade **Live Agent · Browser** desde el botón **+** del panel Transiciones de escena. Pide al agente que diseñe la cortinilla y defina su duración y el instante de corte. Con PTZ Controls instalado y sus presets configurados, también puedes pedir que recupere un plano guardado.
+
+## Órdenes de voz
+
+En **Herramientas → Live Agent: configuración**, selecciona una fuente de audio de OBS y
 el idioma de la orden. Mantén pulsado **Mantén para hablar** en el panel y suelta para
 transcribir y enviar la instrucción directamente. También puedes asignar
 **Live Agent: Mantener para hablar** en **Ajustes → Atajos**.
@@ -39,7 +55,7 @@ El instalador universal incluye el panel nativo, Node.js y Whisper para Apple Si
 
 1. Cierra OBS y abre el instalador `.pkg`. El plugin se instala en la carpeta de plugins de OBS de tu usuario.
 2. Abre OBS y activa el servidor WebSocket (puerto 4455) en **Herramientas → Ajustes del servidor WebSocket**.
-3. En **Herramientas → Live Agent: conexión**, guarda la contraseña de OBS y conecta tu cuenta de ChatGPT. Las dos credenciales se guardan en el llavero de macOS.
+3. En **Herramientas → Live Agent: configuración**, guarda la contraseña de OBS y conecta tu cuenta de ChatGPT. Las dos credenciales se guardan en el llavero de macOS.
 4. Abre **Paneles → Live Agent**. Activa el Modo Estudio para preparar escenas y revisar el resultado en Previo.
 
 ## Arranque manual en Windows (panel de navegador)
@@ -75,6 +91,26 @@ Deja Live Agent en marcha para que OBS pueda cargar los grafismos y los carteles
 
 ## Panel nativo de Live Agent
 
-En la edición con instalador nativo, cierra OBS y cualquier ventana de Live Agent de una versión anterior antes de actualizar. Tras volver a abrir OBS, activa su WebSocket y abre **Herramientas → Live Agent: conexión** para introducir la contraseña y autorizar ChatGPT. Abre **Paneles → Live Agent** para chatear. El instalador requiere administrador para registrar el complemento en la carpeta de plugins compartida.
+En la edición con instalador nativo, cierra OBS y cualquier ventana de Live Agent de una versión anterior antes de actualizar. Tras volver a abrir OBS, activa su WebSocket y abre **Herramientas → Live Agent: configuración** para introducir la contraseña y autorizar ChatGPT. Abre **Paneles → Live Agent** para chatear. El instalador requiere administrador para registrar el complemento en la carpeta de plugins compartida.
 
 Las órdenes se aplican al enviarlas. El motor conserva las comprobaciones de Modo Estudio, Programa y fuentes compartidas. El panel toma una captura del previo cuando la petición tiene contenido visual y revisa un grafismo recién aplicado si la escena afectada está en Previo. La ventana de conexión avisa de que esas capturas se envían a ChatGPT.
+
+### Español / English
+
+La interfaz sigue el idioma de OBS. Para el reconocimiento de voz puedes elegir Español, English o detección automática. Ambos juegos de comandos comparten la misma memoria y agenda.
+
+Live Agent uses Spanish for Spanish OBS locales and English otherwise. Both command sets work in either interface. Select automatic speech detection to switch between languages. Chat replies follow the language of your request.
+
+| Español | English |
+|---|---|
+| /ayuda | /help |
+| /modelo | /model |
+| /razonamiento alto | /reasoning high |
+| /memoria | /memory |
+| /memoria usuario =texto | /memory user =text |
+| /memoria coleccion =texto | /memory collection =text |
+| /agenda | /tasks |
+| /agenda borrar ID | /tasks delete ID |
+| /programar diario 20:30 &#124; orden | /schedule daily 20:30 &#124; command |
+
+Scheduling uses the OBS computer's local clock. For a single date use YYYY-MM-DD HH:MM. For weekdays use 1,3,5 19:00 (Monday, Wednesday and Friday).
