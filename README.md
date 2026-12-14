@@ -1,5 +1,7 @@
 # Live Agent
 
+[Tutorial de Live Agent 2.0 en YouTube](https://youtu.be/qbBl88kpals)
+
 Live Agent 2.0 para **Windows** y **macOS**. Panel acoplable para crear y preparar escenas, añadir cámaras y audio ya configurados, dar de alta rótulos, fondos de color e imágenes y editar su posición, escala y visibilidad.
 
 ## Memoria, agenda y ayuda
@@ -12,7 +14,7 @@ Al arrancar OBS, el panel comprueba si hay una versión estable más reciente en
 
 ## Control desde el móvil
 
-En **Herramientas → Live Agent: configuración**, activa el mando para la dirección de tu red local. Escanea el QR con el teléfono conectado a la misma LAN. Escribe una orden o mantén pulsado el micrófono y suelta para enviarla. El acceso a ChatGPT se configura en el ordenador.
+En **Herramientas → Live Agent: configuración**, activa el mando para la dirección de tu red local. Escanea el QR con el teléfono conectado a la misma LAN. Escribe una orden o pulsa **Activar micrófono**. Cuando aparezca **Listo**, mantén pulsado para hablar y suelta para enviar. El acceso a ChatGPT se configura en el ordenador.
 
 ## Transiciones y cámaras PTZ
 
@@ -114,3 +116,9 @@ Live Agent uses Spanish for Spanish OBS locales and English otherwise. Both comm
 | /programar diario 20:30 &#124; orden | /schedule daily 20:30 &#124; command |
 
 Scheduling uses the OBS computer's local clock. For a single date use YYYY-MM-DD HH:MM. For weekdays use 1,3,5 19:00 (Monday, Wednesday and Friday).
+
+### Voz desde el móvil / Mobile voice
+
+Pulsa **Activar micrófono** y concede el permiso. Cuando aparezca **Listo**, mantén pulsado para hablar y suelta para enviar. El micrófono queda silenciado entre órdenes. La sesión de audio se cierra al ocultar la página o tras un minuto sin usar la voz.
+
+Tap **Enable microphone** and allow access. When **Ready** appears, hold to talk and release to send. The microphone is muted between commands. Audio access closes when the page is hidden or after one minute without voice input.

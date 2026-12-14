@@ -1,15 +1,15 @@
 Unicode true
 RequestExecutionLevel admin
-Name "Live Agent 2.0.0"
-OutFile "../dist/Live-Agent-2.0.0-Windows-x64-Setup.exe"
+Name "Live Agent 2.0.1"
+OutFile "../dist/Live-Agent-2.0.1-Windows-x64-Setup.exe"
 InstallDir "$PROGRAMFILES64\Live Agent"
 SetCompressor lzma
 ShowInstDetails show
-VIProductVersion "2.0.0.0"
+VIProductVersion "2.0.1.0"
 VIAddVersionKey "ProductName" "Live Agent"
 VIAddVersionKey "CompanyName" "MarcSoul"
 VIAddVersionKey "FileDescription" "Live Agent · OBS Studio 33"
-VIAddVersionKey "FileVersion" "2.0.0"
+VIAddVersionKey "FileVersion" "2.0.1"
 VIAddVersionKey "LegalCopyright" "MarcSoul"
 
 !include "x64.nsh"
@@ -66,7 +66,7 @@ Section "Live Agent"
   WriteUninstaller "$INSTDIR\Uninstall-Live-Agent.exe"
   WriteRegStr HKLM "${SETTINGS}" "InstallDir" "$INSTDIR"
   WriteRegStr HKLM "${UNINSTALL}" "DisplayName" "Live Agent"
-  WriteRegStr HKLM "${UNINSTALL}" "DisplayVersion" "2.0.0"
+  WriteRegStr HKLM "${UNINSTALL}" "DisplayVersion" "2.0.1"
   WriteRegStr HKLM "${UNINSTALL}" "Publisher" "MarcSoul"
   WriteRegStr HKLM "${UNINSTALL}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKLM "${UNINSTALL}" "UninstallString" '"$INSTDIR\Uninstall-Live-Agent.exe"'

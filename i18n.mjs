@@ -47,7 +47,6 @@ const labels = [
   ['Procesando…','Processing…'],
   ['Grabación cancelada.','Recording cancelled.'],
   ['Escuchando… suelta para enviar.','Listening… release to send.'],
-  ['Micrófono:','Microphone:'],
   ['Contraseña WebSocket de OBS','OBS WebSocket password'],
   ['Leer escenas','Read scenes'],
   ['Orden o consulta','Command or question'],

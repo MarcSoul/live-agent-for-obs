@@ -15,34 +15,121 @@ async function submit(data,type){
  try{const r=await fetch('/command',{method:'POST',headers:{'Content-Type':type,Authorization:'Bearer '+key},body:data});const response=await r.text();if(type==='application/octet-stream' && r.ok && response.includes('\n')){const i=response.indexOf('\n');message(response.slice(0,i),'user');message(response.slice(i+1),'reply');}else message(response,'reply');el('status').textContent='';}catch(e){el('status').textContent=e.message;}finally{busy=false;el('voice').disabled=el('send').disabled=false;}
 }
 el('send').onclick=()=>submit(el('prompt').value,'text/plain');
+const voice=el('voice'), statusLine=el('status');
+const holdLabel=voice.textContent;
+const say=(es,en)=>document.documentElement.lang==='en'?en:es;
+const activate=say('Activar micrófono','Enable microphone');
+voice.textContent=activate;
+let mic, idle;
+const stopTracks=stream=>stream?.getTracks().forEach(t=>t.stop());
+function releaseMic(){
+ const m=mic;
+ clearTimeout(idle);
+ mic=null;press=null;
+ voice.textContent=activate;
+ voice.disabled=el('send').disabled=busy;
+ if(!m)return;
+ clearTimeout(m.timeout);
+ clearTimeout(m.limit);
+ if(m.node){m.node.onaudioprocess=null;m.node.disconnect();}
+ m.src?.disconnect();
+ stopTracks(m.stream);
+ m.ctx?.close().catch(()=>{});
+}
+function failMic(m,error){
+ if(m!==mic)return;
+ releaseMic();
+ statusLine.textContent=error?.name==='NotAllowedError'
+   ?say('Permite el micrófono en los ajustes del sitio y vuelve a tocar.','Allow microphone access in site settings and tap again.')
+   :say('Micrófono: ','Microphone: ')+(error?.message||say('Vuelve a activarlo.','Enable it again.'));
+}
+function standby(m){
+ m.track.enabled=false;
+ clearTimeout(idle);
+ idle=setTimeout(()=>{if(m===mic&&!press){releaseMic();statusLine.textContent='';}},60000);
+}
+// Permission dialogs can end a touch. Only arm the mic on a completed tap.
+voice.onclick=async()=>{
+ if(mic||busy||!key)return;
+ const m=mic={};
+ try{
+  if(!window.isSecureContext||!navigator.mediaDevices?.getUserMedia)
+   throw Error(say('El navegador necesita una conexión HTTPS de confianza.','The browser requires a trusted HTTPS connection.'));
+  voice.disabled=el('send').disabled=true;
+  statusLine.textContent=say('Activando micrófono…','Enabling microphone…');
+  const Context=window.AudioContext||window.webkitAudioContext;
+  m.ctx=new Context();
+  m.timeout=setTimeout(()=>failMic(m),30000);
+  const resumed=m.ctx.resume();
+  const access=navigator.mediaDevices.getUserMedia({audio:true}).then(stream=>{
+   if(m!==mic){stopTracks(stream);return;}
+   m.stream=stream;m.track=stream.getAudioTracks()[0];m.track.enabled=false;
+   m.track.onended=()=>failMic(m);
+  });
+  await Promise.all([resumed,access]);
+  if(m!==mic)return;
+  clearTimeout(m.timeout);
+  m.src=m.ctx.createMediaStreamSource(m.stream);
+  m.node=m.ctx.createScriptProcessor(1024,1,1);
+  m.node.onaudioprocess=event=>{
+   const p=press;
+   if(!p||mic!==m||p.m!==m)return;
+   const samples=event.inputBuffer.getChannelData(0);
+   const count=Math.min(samples.length,p.audio.length-p.size);
+   p.audio.set(samples.subarray(0,count),p.size);p.size+=count;
+  };
+  m.src.connect(m.node);m.node.connect(m.ctx.destination);
+  standby(m);m.ready=true;
+  voice.textContent=holdLabel;voice.disabled=el('send').disabled=false;
+  statusLine.textContent=say('Listo. Mantén pulsado y habla.','Ready. Hold to talk.');
+ }catch(error){failMic(m,error);}
+};
+// Average native-rate samples into mono 16 kHz PCM for the local transcriber.
+function encode(p){
+ const stride=p.m.ctx.sampleRate/16000;
+ const pcm=new Int16Array(Math.min(480000,Math.floor(p.size/stride)));
+ for(let i=0;i<pcm.length;i++){
+  const start=Math.floor(i*stride),end=Math.max(start+1,Math.floor((i+1)*stride));
+  let sum=0;
+  for(let j=start;j<end;j++)sum+=p.audio[j];
+  pcm[i]=Math.round(32767*Math.max(-1,Math.min(1,sum/(end-start))));
+ }
+ return pcm;
+}
 function finish(send){
- const p=press;if(!p)return;press=null;clearTimeout(p.timer);p.stream?.getTracks().forEach(t=>t.stop());p.node?.disconnect();p.ctx?.close().catch(()=>{});
- if(send && p.samples.length){const pcm=new Int16Array(p.samples.length);pcm.set(p.samples);submit(pcm.buffer,'application/octet-stream');}
- else el('status').textContent='Grabación cancelada.';
+ const p=press;if(!p)return;
+ press=null;clearTimeout(p.m.limit);standby(p.m);
+ el('send').disabled=false;
+ if(!send){statusLine.textContent='Grabación cancelada.';return;}
+ const pcm=encode(p);
+ if(pcm.length<1600||!pcm.some(n=>Math.abs(n)>8)){
+  statusLine.textContent=say('Sin audio. Mantén pulsado mientras hablas.','No audio. Hold while speaking.');
+  if(!p.size||p.m.ctx.state!=='running')releaseMic();
+  return;
+ }
+ submit(pcm.buffer,'application/octet-stream');
 }
-const voice=el('voice');
-for(const event of ['touchstart','contextmenu','selectstart','dragstart']){
- voice.addEventListener(event,e=>e.preventDefault(),{passive:false});
+for(const event of ['contextmenu','selectstart','dragstart']){
+ voice.addEventListener(event,e=>e.preventDefault());
 }
-voice.onpointerdown=async e=>{
- if(press||busy||!key||!e.isPrimary||e.button!==0)return;
+voice.onpointerdown=e=>{
+ const m=mic;
+ if(!m?.ready||press||busy||!key||!e.isPrimary||e.button!==0)return;
  e.preventDefault();
- voice.setPointerCapture(e.pointerId);
- const p=press={samples:[],pointerId:e.pointerId};
- try{p.ctx=new AudioContext({sampleRate:16000});await p.ctx.resume();
- if(press!==p)return;
- const stream=await navigator.mediaDevices.getUserMedia({audio:true});
- if(press!==p){stream.getTracks().forEach(t=>t.stop());return;}
- p.stream=stream;const src=p.ctx.createMediaStreamSource(stream);p.node=p.ctx.createScriptProcessor(2048,1,1);
- p.node.onaudioprocess=e=>{for(const n of e.inputBuffer.getChannelData(0)){if(p.samples.length>=480000)break;p.samples.push(Math.round(Math.max(-1,Math.min(1,n))*32767));}};
- src.connect(p.node);p.node.connect(p.ctx.destination);el('status').textContent='Escuchando… suelta para enviar.';p.timer=setTimeout(()=>finish(true),30000);
- }catch(e){if(press===p){finish(false);el('status').textContent='Micrófono: '+e.message;}}
+ clearTimeout(idle);
+ try{voice.setPointerCapture(e.pointerId);}catch{} // Window listeners also handle release.
+ const p=press={m,pointerId:e.pointerId,audio:new Float32Array(m.ctx.sampleRate*30),size:0};
+ el('send').disabled=true;m.track.enabled=true;
+ if(m.ctx.state!=='running')m.ctx.resume().catch(err=>{if(press===p)failMic(m,err);});
+ statusLine.textContent='Escuchando… suelta para enviar.';
+ m.limit=setTimeout(()=>{if(press===p)finish(true);},30000);
 };
-voice.onpointerup=e=>{
- if(e.pointerId===press?.pointerId)finish(true);
-};
-voice.onpointercancel=voice.onlostpointercapture=e=>{
- if(e.pointerId===press?.pointerId)finish(false);
-};
-window.onpagehide=()=>finish(false);
+window.addEventListener('pointerup',e=>{if(e.pointerId===press?.pointerId)finish(true);},true);
+for(const event of ['pointercancel','lostpointercapture']){
+ window.addEventListener(event,e=>{if(e.pointerId===press?.pointerId)finish(false);},true);
+}
+function leave(){if(mic){releaseMic();if(!busy)statusLine.textContent='';}}
+window.addEventListener('pagehide',leave);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)leave();});
+window.addEventListener('blur',()=>{if(press)finish(false);});
 </script></html>

@@ -107,7 +107,7 @@ export async function tick(work,now,run){
 }
 
 export const releaseURL='https://github.com/MarcSoul/live-agent-for-obs/releases';
-export function newer(tag,current='2.0.0'){
+export function newer(tag,current='2.0.1'){
   const parse=v=>/^v?(\d+)\.(\d+)\.(\d+)$/.exec(v)?.slice(1).map(Number);
   const a=parse(tag),b=parse(current);
   if(!a||!b)return false;

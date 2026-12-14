@@ -1,13 +1,15 @@
-# Live Agent 2.0.0 para OBS Studio 33
-- Interfaz y comandos en español e inglés según el idioma de OBS. Usa /ayuda o /help.
+# Live Agent 2.0.1 · OBS Studio 33
 
-- Continuidad entre órdenes, memoria Markdown por cuenta y colección y ejecución en hasta dos fases verificadas.
-- Agenda persistente en hora local y consulta de actualizaciones al arrancar OBS.
-- Menú de ayuda con tutorial de YouTube actualizable desde GitHub.
-- Control desde el teléfono por texto y voz, con acceso por QR en la red local.
-- Transiciones de escena animadas mediante el tipo Live Agent · Browser.
-- Recuperación de presets de cámara con PTZ Controls cuando está disponible.
-- Una ventana en Herramientas para conectar ChatGPT y configurar el mando móvil.
-- Instaladores completos para Windows x64 y macOS universal. Incluyen el servicio local, Node.js, Whisper y el modelo de voz.
+[Tutorial en YouTube / Watch on YouTube](https://youtu.be/qbBl88kpals)
 
-Cierra OBS antes de instalar. Tras abrirlo, entra en Herramientas → Live Agent: configuración.
+## Mando móvil
+
+Toca **Activar micrófono** y acepta el permiso. Espera al aviso **Listo**, mantén pulsado para hablar y suelta para enviar. Puedes dar varias órdenes seguidas sin volver a activar el micrófono. La sesión de audio se cierra al ocultar la página o después de un minuto sin usar la voz.
+
+El mando convierte el audio del dispositivo a 16 kHz y avisa cuando no recibe sonido. Tras actualizar el plugin en el ordenador, vuelve a abrir el mando con el QR de OBS.
+
+## Mobile remote
+
+Tap **Enable microphone** and allow access. Wait for **Ready**, hold to talk and release to send. You can give several commands in a row. The audio session closes when you hide the page or after one minute without voice input.
+
+The remote converts device audio to 16 kHz and warns when no sound is detected. After updating the desktop plugin, reopen the remote using the OBS QR code.
